@@ -1,11 +1,20 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,12 +37,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
+import androidx.compose.material.icons.automirrored.outlined.TrendingDown
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lightbulb
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -56,6 +71,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -70,20 +86,47 @@ import com.example.ui.HisabUiState
 import com.example.ui.components.BrandedEmptyState
 import com.example.ui.components.EmptyStateKind
 import com.example.ui.components.HisabBudgetProgressBar
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.HisabCard
+import com.example.ui.components.HisabChartContainer
+import com.example.ui.components.HisabChartTableRow
+import com.example.ui.components.HisabErrorState
+import com.example.ui.components.HisabHeroGlassCard
+import com.example.ui.components.HisabHomeSkeleton
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabMetricBadge
+import com.example.ui.components.HisabOriginMenu
+import com.example.ui.components.HisabOriginMenuItem
+import com.example.ui.components.HisabPillGlideGroup
 import com.example.ui.components.HisabSectionHeader
+import com.example.ui.components.HisabSkeletonHandoff
+import com.example.ui.components.HisabSquashIconToggle
+import com.example.ui.components.HisabStaggeredReveal
+import com.example.ui.components.HisabSyncStatusChip
 import com.example.ui.components.HisabText
+import com.example.ui.components.MetricTone
 import com.example.ui.components.MoneyText
 import com.example.ui.components.TransactionRowCard
 import com.example.ui.components.accountIconFor
 import com.example.ui.components.rememberPressScale
+import com.example.ui.components.velocityTilt
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
+import androidx.compose.ui.platform.LocalDensity
+import com.example.data.local.RecurringBillEntity
+import com.example.ui.components.DueItemKind
+import com.example.ui.components.DueUrgency
+import com.example.ui.components.HisabDueCalculator
+import com.example.ui.components.HisabDueSummaryItem
+import com.example.ui.components.HisabToolBadge
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 private data class HomeAlert(
@@ -91,6 +134,11 @@ private data class HomeAlert(
     val detail: String,
     val isUrgent: Boolean,
 )
+
+private enum class HomeOverviewRange {
+    WEEK,
+    MONTH,
+}
 
 @Composable
 fun HomeDashboardScreen(
@@ -100,7 +148,11 @@ fun HomeDashboardScreen(
     onQuickAdd: (txType: String, openVoice: Boolean, openReceipt: Boolean) -> Unit,
     onOpenLedger: () -> Unit,
     onOpenBudgets: () -> Unit,
+    onOpenDues: () -> Unit = onOpenBudgets,
+    onOpenBills: () -> Unit = onOpenBudgets,
+    onMarkBillPaid: (RecurringBillEntity) -> Unit = {},
     onOpenAccounts: () -> Unit = {},
+    onRetrySync: () -> Unit = onOpenSettings,
     onEditTransaction: (TransactionEntity) -> Unit,
 ) {
     val s = state.strings
@@ -113,6 +165,9 @@ fun HomeDashboardScreen(
 
     var showSafeDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var heroMenuOpen by remember { mutableStateOf(false) }
+    var selectedAccountId by remember { mutableStateOf<String?>(null) }
+    var overviewRange by remember { mutableStateOf(HomeOverviewRange.WEEK) }
 
     val heroReveal = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) {
@@ -125,6 +180,52 @@ fun HomeDashboardScreen(
 
     val catsMap = remember(state.categories) { state.categories.associateBy { it.id } }
     val accMap = remember(state.accounts) { state.accounts.associateBy { it.id } }
+    val selectedAccount = remember(selectedAccountId, accMap) {
+        selectedAccountId?.let { accMap[it] }
+    }
+
+    val scopedTransactions = remember(state.transactions, selectedAccount) {
+        val acc = selectedAccount ?: return@remember state.transactions
+        state.transactions.filter { it.accountId == acc.id || it.toAccountId == acc.id }
+    }
+
+    val monthRange = remember {
+        val start = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        start
+    }
+
+    val heroBalanceMinor = remember(selectedAccount, state.liquidBalanceMinor, state.accountBalances) {
+        if (selectedAccount == null) state.liquidBalanceMinor
+        else state.accountBalances[selectedAccount.id] ?: 0L
+    }
+    val heroCurrency = selectedAccount?.currency ?: cur
+
+    val heroIncomeMinor = remember(selectedAccount, scopedTransactions, state.monthIncomeMinor, monthRange) {
+        if (selectedAccount == null) state.monthIncomeMinor
+        else scopedTransactions
+            .filter {
+                it.txTimestampMillis >= monthRange &&
+                    (it.txType in listOf("INCOME", "REFUND") ||
+                        (it.txType == "TRANSFER" && it.toAccountId == selectedAccount.id))
+            }
+            .sumOf { if (selectedAccount.currency == cur) it.reportingAmountMinor else it.amountMinor }
+    }
+    val heroExpenseMinor = remember(selectedAccount, scopedTransactions, state.monthExpenseMinor, monthRange) {
+        if (selectedAccount == null) state.monthExpenseMinor
+        else scopedTransactions
+            .filter {
+                it.txTimestampMillis >= monthRange &&
+                    (it.txType == "EXPENSE" ||
+                        (it.txType == "TRANSFER" && it.accountId == selectedAccount.id))
+            }
+            .sumOf { if (selectedAccount.currency == cur) it.reportingAmountMinor else it.amountMinor }
+    }
 
     val greeting = remember(s) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -175,31 +276,52 @@ fun HomeDashboardScreen(
         list
     }
 
-    val weeklySeries = remember(state.transactions) {
-        val dayFmt = SimpleDateFormat("EEE", Locale.getDefault())
+    val overviewStats = remember(scopedTransactions, overviewRange) {
+        val daysCount = if (overviewRange == HomeOverviewRange.WEEK) 7 else 30
+        val bucketCount = if (overviewRange == HomeOverviewRange.WEEK) 7 else 6
+        val daysPerBucket = if (overviewRange == HomeOverviewRange.WEEK) 1 else 5
+        val dayFmt = SimpleDateFormat(if (overviewRange == HomeOverviewRange.WEEK) "EEE" else "dd/MM", Locale.getDefault())
         val today = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }
-        val buckets = Array(7) { 0L }
-        val labels = Array(7) { "" }
-        for (i in 0..6) {
-            val c = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, i - 6) }
-            labels[i] = dayFmt.format(c.time).take(2)
-        }
-        val startMs = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -6) }.timeInMillis
+        val startMs = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -(daysCount - 1)) }.timeInMillis
         val endMs = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }.timeInMillis
-        for (tx in state.transactions) {
-            if (tx.txType == "EXPENSE" && tx.txTimestampMillis in startMs until endMs) {
-                val idx = ((tx.txTimestampMillis - startMs) / (24L * 60 * 60 * 1000)).toInt().coerceIn(0, 6)
+        val prevStartMs = startMs - daysCount * 86_400_000L
+
+        val buckets = LongArray(bucketCount)
+        val labels = Array(bucketCount) { "" }
+        for (i in 0 until bucketCount) {
+            val c = (today.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, -(daysCount - 1) + i * daysPerBucket)
+            }
+            labels[i] = if (overviewRange == HomeOverviewRange.WEEK) dayFmt.format(c.time).take(2) else dayFmt.format(c.time)
+        }
+
+        var prevTotal = 0L
+        val bucketSpanMs = daysPerBucket * 86_400_000L
+        for (tx in scopedTransactions) {
+            if (tx.txType != "EXPENSE") continue
+            val ts = tx.txTimestampMillis
+            if (ts in startMs until endMs) {
+                val idx = ((ts - startMs) / bucketSpanMs).toInt().coerceIn(0, bucketCount - 1)
                 buckets[idx] += tx.reportingAmountMinor
+            } else if (ts in prevStartMs until startMs) {
+                prevTotal += tx.reportingAmountMinor
             }
         }
-        labels.toList().zip(buckets.toList())
+        Triple(labels.toList().zip(buckets.toList()), buckets.sum(), prevTotal)
     }
+    val seriesPoints = overviewStats.first
+    val totalPeriodMinor = overviewStats.second
+    val prevPeriodMinor = overviewStats.third
 
+    HisabSkeletonHandoff(
+        isLoading = !state.ready,
+        skeleton = { HisabHomeSkeleton() },
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -213,23 +335,23 @@ fun HomeDashboardScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // 1. Clean Editorial Header (no crowded badge cluster)
+        // 1. Clean Editorial Header with Sync, Alerts, Privacy & Profile Avatar
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    HisabText(
-                        text = greeting,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = extra.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        HisabText(
+                            text = greeting,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
                         HisabText(
                             text = s.appTitle,
                             style = MaterialTheme.typography.headlineMedium,
@@ -237,64 +359,139 @@ fun HomeDashboardScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.width(8.dp))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HisabSyncStatusChip(
+                            isSignedIn = state.currentUser != null,
+                            isSyncing = state.isSyncing,
+                            hasSyncError = state.syncError != null,
+                            strings = s,
+                            onClick = if (state.syncError != null) onRetrySync else onOpenSettings,
+                            modifier = Modifier.testTag("home_sync_status_chip"),
+                        )
+                        Box {
+                            androidx.compose.material3.IconButton(
+                                onClick = { showNotificationsDialog = true },
+                                modifier = Modifier.testTag("notifications_button"),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_ui_bell),
+                                    contentDescription = s.notificationsTitle,
+                                    tint = extra.textPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (alerts.isNotEmpty()) {
+                                val alertScale = if (reduced) {
+                                    1f
+                                } else {
+                                    val inf = rememberInfiniteTransition(label = "alert_dot_pulse")
+                                    val sAnim by inf.animateFloat(
+                                        initialValue = 1f,
+                                        targetValue = 1.35f,
+                                        animationSpec = infiniteRepeatable(
+                                            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                                            repeatMode = RepeatMode.Reverse,
+                                        ),
+                                        label = "alert_dot_s",
+                                    )
+                                    sAnim
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 8.dp, end = 8.dp)
+                                        .scale(alertScale)
+                                        .clip(CircleShape)
+                                        .background(if (alerts.any { it.isUrgent }) extra.expense else extra.warning),
+                                )
+                            }
+                        }
+                        HisabSquashIconToggle(
+                            active = masked,
+                            activeIcon = Icons.Outlined.VisibilityOff,
+                            inactiveIcon = Icons.Outlined.Visibility,
+                            contentDescription = s.privacyMode,
+                            onToggle = onTogglePrivacy,
+                            tint = extra.textPrimary,
+                            modifier = Modifier.testTag("toggle_privacy_button"),
+                        )
+                        val initial = state.currentUser?.displayName?.firstOrNull()?.uppercaseChar()?.toString()
                         Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(CircleShape)
-                                .background(if (state.currentUser != null) extra.income else extra.textSecondary.copy(alpha = 0.45f))
-                                .clickable(onClick = onOpenSettings),
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box {
-                        HisabIconActionButton(
-                            icon = Icons.Outlined.Notifications,
-                            contentDescription = s.notificationsTitle,
-                            onClick = { showNotificationsDialog = true },
-                            tint = extra.textPrimary,
-                            modifier = Modifier.testTag("notifications_button"),
-                        )
-                        if (alerts.isNotEmpty()) {
+                                .clickable(onClick = onOpenSettings)
+                                .testTag("home_profile_button"),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(8.dp)
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 8.dp, end = 8.dp)
+                                    .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(if (alerts.any { it.isUrgent }) extra.expense else extra.warning),
-                            )
+                                    .background(extra.primarySoft)
+                                    .border(1.dp, extra.secondary.copy(alpha = 0.4f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (initial != null) {
+                                    HisabText(
+                                        text = initial,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = extra.primary,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Outlined.PersonOutline,
+                                        contentDescription = s.settings,
+                                        tint = extra.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
-                    HisabIconActionButton(
-                        icon = if (masked) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        contentDescription = s.privacyMode,
-                        onClick = onTogglePrivacy,
-                        tint = extra.textPrimary,
-                        modifier = Modifier.testTag("toggle_privacy_button"),
+                }
+                AnimatedVisibility(
+                    visible = state.syncError != null,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
+                ) {
+                    HisabErrorState(
+                        title = s.syncErrorTitle,
+                        message = s.syncErrorBody,
+                        retryLabel = s.retry,
+                        onRetry = onRetrySync,
+                        retryTestTag = "home_sync_retry_button",
+                        modifier = Modifier.testTag("home_sync_error_banner"),
                     )
                 }
             }
         }
 
-        // 2. Restrained Editorial Balance Overview (no garish blue gradient or studio watermark)
+        // 2. Signature Glassmorphic Hero Balance Card (deep cobalt + OLED gradient with white ink)
         item {
-            val netFlow = state.monthIncomeMinor - state.monthExpenseMinor
-            val netColor by animateColorAsState(
-                targetValue = if (netFlow >= 0) extra.income else extra.expense,
+            val netFlow = heroIncomeMinor - heroExpenseMinor
+            val heroIncomeColor = Color(0xFF34D399)
+            val heroExpenseColor = Color(0xFFF87171)
+            val heroNetColor by animateColorAsState(
+                targetValue = if (netFlow >= 0) heroIncomeColor else heroExpenseColor,
                 animationSpec = HisabMotion.smallStateTween(reduced),
                 label = "net_flow_color",
             )
             val (safeInteraction, safeScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
+            val heroRevealOffsetPx = with(LocalDensity.current) { 24.dp.toPx() }
 
-            HisabCard(
-                elevated = false,
+            HisabHeroGlassCard(
                 contentPadding = 20.dp,
-                modifier = Modifier.graphicsLayer {
-                    alpha = heroReveal.value
-                    translationY = (1f - heroReveal.value) * 14f
-                },
+                modifier = Modifier
+                    .graphicsLayer {
+                        alpha = heroReveal.value
+                        translationY = (1f - heroReveal.value) * heroRevealOffsetPx
+                    }
+                    .velocityTilt()
+                    .testTag("home_hero_card"),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -303,42 +500,115 @@ fun HomeDashboardScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         HisabText(
-                            text = s.totalBalance,
+                            text = selectedAccount?.name ?: s.totalBalance,
                             style = MaterialTheme.typography.titleSmall,
-                            color = extra.textSecondary,
+                            color = Color.White.copy(alpha = 0.88f),
                         )
-                        HisabText(
-                            text = s.combinedContext,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = extra.textSecondary.copy(alpha = 0.8f),
-                        )
-                    }
-                    Surface(
-                        onClick = { showSafeDialog = true },
-                        interactionSource = safeInteraction,
-                        shape = RoundedCornerShape(10.dp),
-                        color = extra.primarySoft,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 36.dp)
-                            .scale(safeScale)
-                            .testTag("safe_to_spend_pill"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MoneyText(
-                                text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}/d",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = extra.primary,
-                                fontWeight = FontWeight.SemiBold,
+                        Spacer(Modifier.height(2.dp))
+                        if (selectedAccount != null) {
+                            Box(
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { selectedAccountId = null }
+                                    .testTag("home_reset_account_filter"),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        HisabText(
+                                            text = s.allAccountsLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Icon(Icons.Outlined.Close, contentDescription = s.reset, tint = Color.White, modifier = Modifier.size(12.dp))
+                                    }
+                                }
+                            }
+                        } else {
+                            HisabText(
+                                text = s.combinedContext,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFCBD5E1),
                             )
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                Icons.Outlined.Info,
-                                contentDescription = s.safeToSpendTitle,
-                                tint = extra.primary,
-                                modifier = Modifier.size(14.dp),
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            onClick = { showSafeDialog = true },
+                            interactionSource = safeInteraction,
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .scale(safeScale)
+                                .testTag("safe_to_spend_pill"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MoneyText(
+                                    text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}/d",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Icon(
+                                    Icons.Outlined.Info,
+                                    contentDescription = s.safeToSpendTitle,
+                                    tint = Color(0xFF93C5FD),
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                        Box {
+                            HisabIconActionButton(
+                                icon = Icons.Outlined.MoreVert,
+                                contentDescription = s.moreOptions,
+                                onClick = { heroMenuOpen = true },
+                                tint = Color.White.copy(alpha = 0.92f),
+                                modifier = Modifier.testTag("home_hero_menu_button"),
+                            )
+                            HisabOriginMenu(
+                                expanded = heroMenuOpen,
+                                onDismissRequest = { heroMenuOpen = false },
+                                items = listOf(
+                                    HisabOriginMenuItem(
+                                        label = s.viewSafeToSpend,
+                                        icon = Icons.Outlined.Info,
+                                        testTag = "hero_menu_safe_spend",
+                                        onClick = { showSafeDialog = true },
+                                    ),
+                                    HisabOriginMenuItem(
+                                        label = s.accountsTitle,
+                                        icon = Icons.Outlined.AccountBalanceWallet,
+                                        testTag = "hero_menu_accounts",
+                                        onClick = onOpenAccounts,
+                                    ),
+                                    HisabOriginMenuItem(
+                                        label = s.privacyMode,
+                                        icon = if (masked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                        testTag = "hero_menu_privacy",
+                                        onClick = onTogglePrivacy,
+                                    ),
+                                    HisabOriginMenuItem(
+                                        label = s.navLedger,
+                                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                        testTag = "hero_menu_ledger",
+                                        onClick = onOpenLedger,
+                                    ),
+                                ),
                             )
                         }
                     }
@@ -348,144 +618,166 @@ fun HomeDashboardScreen(
 
                 MoneyText(
                     text = MoneyMath.formatMoney(
-                        state.liquidBalanceMinor,
-                        cur,
+                        heroBalanceMinor,
+                        heroCurrency,
                         bnDigits,
                         privacyMasked = masked,
                     ),
-                    color = extra.textPrimary,
+                    color = Color.White,
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Bold,
                 )
 
                 Spacer(Modifier.height(18.dp))
-                HorizontalDivider(color = extra.border.copy(alpha = 0.65f))
-                Spacer(Modifier.height(14.dp))
 
-                Row(
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.22f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    EditorialMetricItem(
-                        label = s.income,
-                        value = MoneyMath.formatMoney(state.monthIncomeMinor, cur, bnDigits, privacyMasked = masked),
-                        color = extra.income,
-                        modifier = Modifier.weight(1f),
-                    )
-                    EditorialMetricItem(
-                        label = s.expense,
-                        value = MoneyMath.formatMoney(state.monthExpenseMinor, cur, bnDigits, privacyMasked = masked),
-                        color = extra.expense,
-                        modifier = Modifier.weight(1f),
-                    )
-                    EditorialMetricItem(
-                        label = s.netFlow,
-                        value = MoneyMath.formatMoney(netFlow, cur, bnDigits, showPlus = true, privacyMasked = masked),
-                        color = netColor,
-                        modifier = Modifier.weight(1f),
-                        alignEnd = true,
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        HeroMetricItem(
+                            label = "↑ ${s.income}",
+                            value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                            color = heroIncomeColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HeroMetricItem(
+                            label = "↓ ${s.expense}",
+                            value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                            color = heroExpenseColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                        HeroMetricItem(
+                            label = s.netFlow,
+                            value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                            color = heroNetColor,
+                            modifier = Modifier.weight(1f),
+                            alignEnd = true,
+                        )
+                    }
                 }
             }
         }
 
         // 3. Generously Spaced Quick Actions (3 primary + 2 secondary tools — never squeezed at 360dp)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    PrimaryQuickPill(
-                        label = s.quickExpense,
-                        icon = Icons.Outlined.ArrowUpward,
-                        ink = extra.expense,
-                        bg = extra.expenseSoft,
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_expense_btn",
-                    ) { onQuickAdd("EXPENSE", false, false) }
+            HisabStaggeredReveal(index = 1) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PrimaryQuickPill(
+                            label = s.quickExpense,
+                            iconRes = R.drawable.ic_action_expense,
+                            ink = extra.expense,
+                            bg = extra.expenseSoft,
+                            modifier = Modifier.weight(1f),
+                            testTag = "quick_expense_btn",
+                        ) { onQuickAdd("EXPENSE", false, false) }
 
-                    PrimaryQuickPill(
-                        label = s.quickIncome,
-                        icon = Icons.Outlined.ArrowDownward,
-                        ink = extra.income,
-                        bg = extra.incomeSoft,
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_income_btn",
-                    ) { onQuickAdd("INCOME", false, false) }
+                        PrimaryQuickPill(
+                            label = s.quickIncome,
+                            iconRes = R.drawable.ic_action_income,
+                            ink = extra.income,
+                            bg = extra.incomeSoft,
+                            modifier = Modifier.weight(1f),
+                            testTag = "quick_income_btn",
+                        ) { onQuickAdd("INCOME", false, false) }
 
-                    PrimaryQuickPill(
-                        label = s.quickTransfer,
-                        icon = Icons.AutoMirrored.Outlined.CompareArrows,
-                        ink = extra.primary,
-                        bg = extra.primarySoft,
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_transfer_btn",
-                    ) { onQuickAdd("TRANSFER", false, false) }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    SecondaryQuickPill(
-                        label = s.quickScan,
-                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_receipt_btn",
-                    ) { onQuickAdd("EXPENSE", false, true) }
+                        PrimaryQuickPill(
+                            label = s.quickTransfer,
+                            iconRes = R.drawable.ic_action_transfer,
+                            ink = extra.primary,
+                            bg = extra.primarySoft,
+                            modifier = Modifier.weight(1f),
+                            testTag = "quick_transfer_btn",
+                        ) { onQuickAdd("TRANSFER", false, false) }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SecondaryQuickPill(
+                            label = s.quickScan,
+                            iconRes = R.drawable.ic_action_receipt,
+                            modifier = Modifier.weight(1f),
+                            testTag = "quick_receipt_btn",
+                        ) { onQuickAdd("EXPENSE", false, true) }
 
-                    SecondaryQuickPill(
-                        label = s.quickVoice,
-                        icon = Icons.Outlined.Mic,
-                        modifier = Modifier.weight(1f),
-                        testTag = "quick_voice_btn",
-                    ) { onQuickAdd("EXPENSE", true, false) }
+                        SecondaryQuickPill(
+                            label = s.quickVoice,
+                            iconRes = R.drawable.ic_action_voice,
+                            modifier = Modifier.weight(1f),
+                            testTag = "quick_voice_btn",
+                        ) { onQuickAdd("EXPENSE", true, false) }
+                    }
                 }
             }
         }
 
-        // 4. Accounts Overview Strip (clean horizontal summary)
+        // 4. Interactive Accounts Overview Carousel (tap card to filter Home context)
         if (state.accounts.isNotEmpty()) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HisabSectionHeader(
-                        title = s.accountsTitle,
-                        actionLabel = s.seeAll,
-                        onActionClick = onOpenAccounts,
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(state.accounts.filter { !it.archived }, key = { it.id }) { acc ->
-                            val bal = state.accountBalances[acc.id] ?: 0L
-                            val isCard = acc.accountType == "CREDIT_CARD"
-                            val (accInteraction, accScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
-                            Surface(
-                                onClick = onOpenAccounts,
-                                interactionSource = accInteraction,
-                                shape = RoundedCornerShape(16.dp),
-                                color = extra.surface,
-                                border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
-                                modifier = Modifier
-                                    .width(152.dp)
-                                    .animateItem()
-                                    .scale(accScale),
-                            ) {
+                HisabStaggeredReveal(index = 2) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        HisabSectionHeader(
+                            title = s.accountsTitle,
+                            actionLabel = s.seeAll,
+                            onActionClick = onOpenAccounts,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            items(state.accounts.filter { !it.archived }, key = { it.id }) { acc ->
+                                val bal = state.accountBalances[acc.id] ?: 0L
+                                val isCard = acc.accountType == "CREDIT_CARD"
+                                val isSelected = selectedAccountId == acc.id
+                                val (accInteraction, accScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
+                                val selectedLiftScale by animateFloatAsState(
+                                    targetValue = if (isSelected && !reduced) 1.03f else 1f,
+                                    animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+                                    label = "acc_sel_lift",
+                                )
+                                val cardBg by animateColorAsState(
+                                    targetValue = if (isSelected) extra.primarySoft else extra.surface,
+                                    animationSpec = HisabMotion.smallStateTween(reduced),
+                                    label = "acc_card_bg",
+                                )
+                                val cardBorder by animateColorAsState(
+                                    targetValue = if (isSelected) extra.secondary else extra.border,
+                                    animationSpec = HisabMotion.smallStateTween(reduced),
+                                    label = "acc_card_border",
+                                )
+
+                                Surface(
+                                    onClick = {
+                                        selectedAccountId = if (isSelected) null else acc.id
+                                    },
+                                    interactionSource = accInteraction,
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = cardBg,
+                                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorder),
+                                    modifier = Modifier
+                                        .width(160.dp)
+                                        .animateItem()
+                                        .scale(accScale * selectedLiftScale)
+                                        .velocityTilt(maxDegrees = 3.2f)
+                                        .testTag("home_account_card_${acc.id}"),
+                                ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(extra.primarySoft),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(
-                                                accountIconFor(acc.accountType),
-                                                contentDescription = acc.name,
-                                                tint = extra.primary,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.width(8.dp))
+                                        HisabAccountBadge(
+                                            accountType = acc.accountType,
+                                            size = 34.dp,
+                                            contentDescription = acc.name,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
                                         HisabText(
                                             text = acc.name,
                                             style = MaterialTheme.typography.titleSmall,
@@ -504,43 +796,117 @@ fun HomeDashboardScreen(
                                 }
                             }
                         }
+                        }
                     }
                 }
             }
         }
 
-        // 5. Honest 7-Day Spending Snapshot (ONLY shown when real spending exists — never draws empty gray bars)
-        val totalWeekMinor = weeklySeries.sumOf { it.second }
+        // 4b. Due & Upcoming (Bills, Debts & Credit Card Due Dates)
+        item {
+            val dueItems = remember(state.bills, state.debts, state.accounts, state.accountBalances) {
+                HisabDueCalculator.buildDueItems(
+                    bills = state.bills,
+                    debts = state.debts,
+                    accounts = state.accounts,
+                    accountBalances = state.accountBalances,
+                )
+            }
+            val urgentCount = remember(dueItems) {
+                HisabDueCalculator.activeUrgentCount(dueItems)
+            }
+            val overdueCount = remember(dueItems) {
+                dueItems.count { it.urgency == DueUrgency.OVERDUE }
+            }
+            HisabStaggeredReveal(index = 3) {
+                HomeDuesCard(
+                    items = dueItems,
+                    urgentCount = urgentCount,
+                    overdueCount = overdueCount,
+                    s = s,
+                    cur = cur,
+                    bnDigits = bnDigits,
+                    masked = masked,
+                    onOpenDues = onOpenDues,
+                    onOpenBills = onOpenBills,
+                    onMarkBillPaid = onMarkBillPaid,
+                )
+            }
+        }
+
+        // 5. Spending Snapshot with 7D/30D Toggle, Period Delta & Accessible Data Table
         val overallBudget = state.budgets.firstOrNull { it.categoryId == null } ?: state.budgets.firstOrNull()
-        if (totalWeekMinor > 0L || overallBudget != null) {
+        if (totalPeriodMinor > 0L || overallBudget != null) {
             item {
-                HisabCard {
-                    if (totalWeekMinor > 0L) {
+                val chartTableRows = remember(seriesPoints, cur, bnDigits, masked, extra.expense) {
+                    seriesPoints.map { (lbl, amt) ->
+                        HisabChartTableRow(
+                            label = lbl,
+                            primaryValue = MoneyMath.formatMoney(amt, cur, bnDigits, privacyMasked = masked),
+                            accentColor = if (amt > 0L) extra.expense else null,
+                        )
+                    }
+                }
+
+                HisabStaggeredReveal(index = 3) {
+                HisabChartContainer(
+                    title = if (overviewRange == HomeOverviewRange.WEEK) s.weeklyChartTitle else s.monthlyChartTitle,
+                    subtitle = selectedAccount?.name ?: s.spendingOverview,
+                    tableRows = if (totalPeriodMinor > 0L) chartTableRows else emptyList(),
+                    toggleContentDescription = s.toggleTableView,
+                    headerTrailing = {
+                        if (totalPeriodMinor > 0L) {
+                            HisabPillGlideGroup(
+                                options = listOf(
+                                    HomeOverviewRange.WEEK to s.period7Days,
+                                    HomeOverviewRange.MONTH to s.period30Days,
+                                ),
+                                selected = overviewRange,
+                                onSelect = { overviewRange = it },
+                                optionTestTags = mapOf(
+                                    HomeOverviewRange.WEEK to "home_range_7d",
+                                    HomeOverviewRange.MONTH to "home_range_30d",
+                                ),
+                                compact = true,
+                                modifier = Modifier.width(128.dp),
+                            )
+                        }
+                    },
+                ) {
+                    if (totalPeriodMinor > 0L) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
-                                HisabText(s.weeklyChartTitle, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                                HisabText(s.spendingOverview, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                            }
                             MoneyText(
-                                text = MoneyMath.formatMoney(totalWeekMinor, cur, bnDigits, privacyMasked = masked),
+                                text = MoneyMath.formatMoney(totalPeriodMinor, cur, bnDigits, privacyMasked = masked),
                                 color = extra.expense,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                             )
+                            if (prevPeriodMinor > 0L) {
+                                val deltaPct = (((totalPeriodMinor - prevPeriodMinor) * 100L) / prevPeriodMinor).toInt()
+                                val sign = if (deltaPct > 0) "+" else ""
+                                val pctTxt = "$sign${if (bnDigits) MoneyMath.toBanglaDigits("$deltaPct") else "$deltaPct"}%"
+                                HisabMetricBadge(
+                                    label = pctTxt,
+                                    tone = if (deltaPct <= 0) MetricTone.INCOME else MetricTone.EXPENSE,
+                                    icon = if (deltaPct <= 0) Icons.AutoMirrored.Outlined.TrendingDown else Icons.AutoMirrored.Outlined.TrendingUp,
+                                )
+                            }
                         }
 
                         Spacer(Modifier.height(16.dp))
 
-                        val maxDay = weeklySeries.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
-                        val primaryBar = extra.primary
-                        val todayBar = extra.expense
+                        val maxDay = seriesPoints.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+                        val barGradientTop = extra.secondary
+                        val barGradientBottom = extra.brandPrimary
+                        val todayBarTop = extra.expense
+                        val todayBarBottom = extra.destructive
                         val baselineColor = extra.border
                         val barReveal = remember { Animatable(if (reduced) 1f else 0f) }
-                        LaunchedEffect(totalWeekMinor, reduced) {
+                        LaunchedEffect(totalPeriodMinor, overviewRange, reduced) {
                             if (reduced) {
                                 barReveal.snapTo(1f)
                             } else {
@@ -552,24 +918,29 @@ fun HomeDashboardScreen(
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(88.dp),
+                                .height(92.dp),
                         ) {
-                            val count = weeklySeries.size
+                            val count = seriesPoints.size
                             val slotW = size.width / count
-                            val barW = (slotW * 0.44f).coerceAtMost(22.dp.toPx())
+                            val barW = (slotW * 0.44f).coerceAtMost(24.dp.toPx())
                             drawLine(
                                 color = baselineColor,
                                 start = Offset(0f, size.height),
                                 end = Offset(size.width, size.height),
                                 strokeWidth = 1.dp.toPx(),
                             )
-                            weeklySeries.forEachIndexed { idx, (_, amt) ->
+                            seriesPoints.forEachIndexed { idx, (_, amt) ->
                                 if (amt > 0L) {
                                     val left = idx * slotW + (slotW - barW) / 2f
                                     val ratio = (amt.toFloat() / maxDay.toFloat()).coerceIn(0.08f, 1f)
                                     val h = size.height * ratio * barReveal.value
+                                    val isLatest = idx == count - 1
                                     drawRoundRect(
-                                        color = if (idx == count - 1) todayBar else primaryBar,
+                                        brush = Brush.verticalGradient(
+                                            colors = if (isLatest) listOf(todayBarTop, todayBarBottom) else listOf(barGradientTop, barGradientBottom),
+                                            startY = size.height - h,
+                                            endY = size.height,
+                                        ),
                                         topLeft = Offset(left, size.height - h),
                                         size = Size(barW, h),
                                         cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
@@ -579,13 +950,13 @@ fun HomeDashboardScreen(
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(modifier = Modifier.fillMaxWidth()) {
-                            weeklySeries.forEachIndexed { idx, (label, _) ->
+                            seriesPoints.forEachIndexed { idx, (label, _) ->
                                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                                     HisabText(
-                                        text = label,
+                                        text = if (bnDigits) MoneyMath.toBanglaDigits(label) else label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (idx == weeklySeries.lastIndex) extra.textPrimary else extra.textSecondary,
-                                        fontWeight = if (idx == weeklySeries.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (idx == seriesPoints.lastIndex) extra.textPrimary else extra.textSecondary,
+                                        fontWeight = if (idx == seriesPoints.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
                                     )
                                 }
                             }
@@ -593,17 +964,19 @@ fun HomeDashboardScreen(
                     }
 
                     if (overallBudget != null) {
-                        if (totalWeekMinor > 0L) {
+                        if (totalPeriodMinor > 0L) {
                             Spacer(Modifier.height(16.dp))
-                            HorizontalDivider(color = extra.border.copy(alpha = 0.6f))
+                            HorizontalDivider(color = extra.border)
                             Spacer(Modifier.height(14.dp))
                         }
                         val spent = state.budgetSpentMap[overallBudget.id] ?: 0L
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onOpenBudgets),
+                                .clickable(onClick = onOpenBudgets)
+                                .padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -624,30 +997,37 @@ fun HomeDashboardScreen(
                         )
                     }
                 }
+                }
             }
         }
 
-        // 6. Explainable Smart Insight (single concise callout when applicable)
+        // 6. Explainable Smart Insight Callout
         if (state.insights.isNotEmpty()) {
             item {
                 val topInsight = state.insights.first()
+                HisabStaggeredReveal(index = 4) {
                 HisabCard(
                     containerColor = if (topInsight.isWarning) extra.warningSoft else extra.surface,
-                    borderColor = if (topInsight.isWarning) extra.warning.copy(alpha = 0.45f) else null,
+                    borderColor = if (topInsight.isWarning) extra.warning.copy(alpha = 0.45f) else extra.glassBorder,
                 ) {
                     Row(verticalAlignment = Alignment.Top) {
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (topInsight.isWarning) extra.warning.copy(alpha = 0.2f) else extra.primarySoft),
+                                .background(if (topInsight.isWarning) extra.warning.copy(alpha = 0.22f) else extra.primarySoft)
+                                .border(
+                                    1.dp,
+                                    (if (topInsight.isWarning) extra.warning else extra.primary).copy(alpha = 0.3f),
+                                    RoundedCornerShape(10.dp),
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                imageVector = if (topInsight.isWarning) Icons.Outlined.WarningAmber else Icons.Outlined.Lightbulb,
+                                painter = painterResource(if (topInsight.isWarning) R.drawable.ic_mood_cautious else R.drawable.ic_ui_insight),
                                 contentDescription = null,
                                 tint = if (topInsight.isWarning) extra.warning else extra.primary,
-                                modifier = Modifier.size(19.dp),
+                                modifier = Modifier.size(21.dp),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -666,46 +1046,47 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        // 7. Recent Transactions — clean grouped editorial surface
+        // 7. Recent Transactions — clean grouped Swiss ledger card
         item {
-            HisabSectionHeader(
-                title = s.recentTransactions,
-                actionLabel = if (state.transactions.isNotEmpty()) s.seeAll else null,
-                onActionClick = onOpenLedger,
-            )
+            HisabStaggeredReveal(index = 5) {
+                HisabSectionHeader(
+                    title = s.recentTransactions,
+                    actionLabel = if (scopedTransactions.isNotEmpty()) s.seeAll else null,
+                    onActionClick = onOpenLedger,
+                )
+            }
         }
 
-        if (state.transactions.isEmpty()) {
+        if (scopedTransactions.isEmpty()) {
             item {
-                HisabCard {
-                    BrandedEmptyState(
-                        title = s.noTransactionsTitle,
-                        body = s.noTransactionsBody,
-                        kind = EmptyStateKind.NO_TRANSACTIONS,
-                        ctaLabel = s.addFirstTransaction,
-                        onCtaClick = { onQuickAdd("EXPENSE", false, false) },
-                    )
+                HisabStaggeredReveal(index = 5) {
+                    HisabCard {
+                        BrandedEmptyState(
+                            title = s.noTransactionsTitle,
+                            body = s.noTransactionsBody,
+                            kind = EmptyStateKind.NO_TRANSACTIONS,
+                            ctaLabel = s.addFirstTransaction,
+                            onCtaClick = { onQuickAdd("EXPENSE", false, false) },
+                        )
+                    }
                 }
             }
         } else {
             item {
-                val recent = state.transactions.take(5)
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = extra.surface,
-                    border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(HisabMotion.intSizeTween(reduced)),
-                ) {
-                    Column {
+                val recent = scopedTransactions.take(5)
+                HisabStaggeredReveal(index = 5) {
+                    HisabCard(
+                        contentPadding = 0.dp,
+                        modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced)),
+                    ) {
                         recent.forEachIndexed { idx, tx ->
                             if (idx > 0) {
                                 HorizontalDivider(
-                                    color = extra.border.copy(alpha = 0.55f),
+                                    color = extra.border,
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                 )
                             }
@@ -725,13 +1106,14 @@ fun HomeDashboardScreen(
             }
         }
     }
+    }
 
     if (showSafeDialog) {
         val bd = state.safeToSpend
         AlertDialog(
             onDismissRequest = { showSafeDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.safeToSpendTitle, style = MaterialTheme.typography.titleLarge) },
+            containerColor = extra.elevated,
+            title = { HisabText(s.safeToSpendTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BreakdownRow(s.liquidBalance, MoneyMath.formatMoney(bd.liquidBalanceMinor, cur, bnDigits, privacyMasked = masked))
@@ -760,8 +1142,8 @@ fun HomeDashboardScreen(
     if (showNotificationsDialog) {
         AlertDialog(
             onDismissRequest = { showNotificationsDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.notificationsTitle, style = MaterialTheme.typography.titleLarge) },
+            containerColor = extra.elevated,
+            title = { HisabText(s.notificationsTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary) },
             text = {
                 if (alerts.isEmpty()) {
                     HisabText(s.noNotifications, style = MaterialTheme.typography.bodyMedium, color = extra.textSecondary)
@@ -771,6 +1153,7 @@ fun HomeDashboardScreen(
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
                                 color = if (alert.isUrgent) extra.expenseSoft else extra.warningSoft,
+                                border = BorderStroke(1.dp, (if (alert.isUrgent) extra.expense else extra.warning).copy(alpha = 0.3f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(Modifier.padding(12.dp)) {
@@ -797,21 +1180,276 @@ fun HomeDashboardScreen(
 }
 
 @Composable
-private fun EditorialMetricItem(
+private fun HomeDuesCard(
+    items: List<HisabDueSummaryItem>,
+    urgentCount: Int,
+    overdueCount: Int,
+    s: com.example.i18n.HisabStrings,
+    cur: String,
+    bnDigits: Boolean,
+    masked: Boolean,
+    onOpenDues: () -> Unit,
+    onOpenBills: () -> Unit,
+    onMarkBillPaid: (RecurringBillEntity) -> Unit,
+) {
+    val extra = LocalHisabExtraColors.current
+    val dateFmt = remember { SimpleDateFormat("dd MMM", Locale.getDefault()) }
+
+    HisabCard(
+        elevated = overdueCount > 0,
+        borderColor = when {
+            overdueCount > 0 -> extra.expense.copy(alpha = 0.45f)
+            urgentCount > 0 -> extra.warning.copy(alpha = 0.40f)
+            else -> null
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .velocityTilt(maxDegrees = 3.5f)
+            .testTag("home_dues_card"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f),
+            ) {
+                HisabToolBadge(
+                    iconRes = if (overdueCount > 0) R.drawable.ic_tool_bills else R.drawable.ic_tool_debts,
+                    iconTint = if (overdueCount > 0) extra.expense else if (urgentCount > 0) extra.warning else extra.primary,
+                    iconBg = if (overdueCount > 0) extra.expenseSoft else if (urgentCount > 0) extra.warningSoft else extra.primarySoft,
+                    size = 38.dp,
+                    contentDescription = s.upcomingDuesTitle,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        HisabText(
+                            text = s.upcomingDuesTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = extra.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (items.isNotEmpty()) {
+                            Spacer(Modifier.width(6.dp))
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (overdueCount > 0) extra.expenseSoft else extra.primarySoft,
+                                border = BorderStroke(
+                                    1.dp,
+                                    (if (overdueCount > 0) extra.expense else extra.primary).copy(alpha = 0.3f),
+                                ),
+                            ) {
+                                HisabText(
+                                    text = if (bnDigits) MoneyMath.toBanglaDigits("${items.size}") else "${items.size}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (overdueCount > 0) extra.expense else extra.primary,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (overdueCount > 0) {
+                        val ovText = if (bnDigits) MoneyMath.toBanglaDigits("$overdueCount") else "$overdueCount"
+                        HisabText(
+                            text = "$ovText ${s.overdue}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.expense,
+                        )
+                    } else if (urgentCount > 0) {
+                        val urgText = if (bnDigits) MoneyMath.toBanglaDigits("$urgentCount") else "$urgentCount"
+                        HisabText(
+                            text = "$urgText · ${s.dueSoon7Days}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.warning,
+                        )
+                    }
+                }
+            }
+            TextButton(
+                onClick = onOpenDues,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("home_dues_see_all"),
+            ) {
+                HisabText(
+                    text = s.seeAll,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = extra.primary,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (items.isEmpty()) {
+            HisabText(
+                text = s.noDuesYet,
+                style = MaterialTheme.typography.titleSmall,
+                color = extra.textPrimary,
+            )
+            Spacer(Modifier.height(2.dp))
+            HisabText(
+                text = s.noDuesSubtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = extra.textSecondary,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    onClick = onOpenBills,
+                    shape = RoundedCornerShape(12.dp),
+                    color = extra.warningSoft,
+                    border = BorderStroke(1.dp, extra.warning.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("home_dues_add_bill"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        HisabText(
+                            text = s.addDueBill,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extra.warning,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onOpenDues,
+                    shape = RoundedCornerShape(12.dp),
+                    color = extra.primarySoft,
+                    border = BorderStroke(1.dp, extra.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("home_dues_add_debt"),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        HisabText(
+                            text = s.addDueDebt,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extra.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.take(3).forEachIndexed { idx, due ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f))
+                    }
+                    val badgeColor = when (due.urgency) {
+                        DueUrgency.OVERDUE -> extra.expense
+                        DueUrgency.TODAY -> extra.warning
+                        DueUrgency.SOON -> extra.warning
+                        else -> extra.textSecondary
+                    }
+                    val statusLabel = when {
+                        due.daysDelta == null -> s.noDueDate
+                        due.daysDelta < 0 -> s.formatOverdueDays(-due.daysDelta, bnDigits)
+                        due.daysDelta == 0 -> s.dueTodayLabel
+                        due.daysDelta <= 7 -> s.formatDueInDays(due.daysDelta, bnDigits)
+                        due.cardDueDay != null -> s.formatCardDueDay(due.cardDueDay, bnDigits)
+                        due.dueMillis != null -> "${s.dueDate}: ${dateFmt.format(Date(due.dueMillis))}"
+                        else -> s.noDueDate
+                    }
+                    val kindTag = when (due.kind) {
+                        DueItemKind.BILL -> s.tabBills
+                        DueItemKind.DEBT_LENT -> s.owedToYou
+                        DueItemKind.DEBT_BORROWED -> s.youOwe
+                        DueItemKind.CREDIT_CARD -> s.creditCards
+                    }
+                    val amountColor = when (due.kind) {
+                        DueItemKind.DEBT_LENT -> extra.income
+                        else -> if (due.urgency == DueUrgency.OVERDUE) extra.expense else extra.textPrimary
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (due.kind == DueItemKind.BILL) onOpenBills() else onOpenDues()
+                            }
+                            .padding(vertical = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                            HisabText(
+                                text = due.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = extra.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            HisabText(
+                                text = "$kindTag · $statusLabel",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            MoneyText(
+                                text = MoneyMath.formatMoney(due.amountMinor, due.currency.ifBlank { cur }, bnDigits, privacyMasked = masked),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = amountColor,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            if (due.billRef != null) {
+                                Surface(
+                                    onClick = { onMarkBillPaid(due.billRef) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = extra.incomeSoft,
+                                    border = BorderStroke(1.dp, extra.income.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("home_due_pay_${due.billRef.id}"),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                                        HisabText(
+                                            text = s.markPaid,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = extra.income,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroMetricItem(
     label: String,
     value: String,
     color: Color,
     modifier: Modifier = Modifier,
     alignEnd: Boolean = false,
 ) {
-    val extra = LocalHisabExtraColors.current
     Column(
         modifier = modifier,
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
         HisabText(
             text = label,
-            color = extra.textSecondary,
+            color = Color(0xFFCBD5E1),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -827,9 +1465,51 @@ private fun EditorialMetricItem(
 }
 
 @Composable
+private fun PeriodChipButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val extra = LocalHisabExtraColors.current
+    val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_BUTTON)
+    Box(
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .scale(scale)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
+            .testTag(testTag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (selected) extra.primarySoft else extra.subtleSurface,
+            border = BorderStroke(1.dp, if (selected) extra.secondary else extra.border),
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                HisabText(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) extra.primary else extra.textSecondary,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PrimaryQuickPill(
     label: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     ink: Color,
     bg: Color,
     modifier: Modifier = Modifier,
@@ -843,9 +1523,9 @@ private fun PrimaryQuickPill(
         interactionSource = interaction,
         shape = RoundedCornerShape(16.dp),
         color = extra.surface,
-        border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
+        border = BorderStroke(1.dp, extra.border),
         modifier = modifier
-            .defaultMinSize(minHeight = 64.dp)
+            .defaultMinSize(minHeight = 68.dp)
             .scale(scale)
             .testTag(testTag),
     ) {
@@ -856,12 +1536,18 @@ private fun PrimaryQuickPill(
         ) {
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(bg),
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(bg)
+                    .border(1.dp, ink.copy(alpha = 0.28f), RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = ink,
+                    modifier = Modifier.size(21.dp),
+                )
             }
             Spacer(Modifier.height(6.dp))
             HisabText(
@@ -878,7 +1564,7 @@ private fun PrimaryQuickPill(
 @Composable
 private fun SecondaryQuickPill(
     label: String,
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     modifier: Modifier = Modifier,
     testTag: String,
     onClick: () -> Unit,
@@ -890,6 +1576,7 @@ private fun SecondaryQuickPill(
         interactionSource = interaction,
         shape = RoundedCornerShape(14.dp),
         color = extra.subtleSurface,
+        border = BorderStroke(1.dp, extra.border),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .scale(scale)
@@ -900,7 +1587,12 @@ private fun SecondaryQuickPill(
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = extra.primary, modifier = Modifier.size(18.dp))
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = extra.primary,
+                modifier = Modifier.size(20.dp),
+            )
             Spacer(Modifier.width(8.dp))
             HisabText(
                 text = label,

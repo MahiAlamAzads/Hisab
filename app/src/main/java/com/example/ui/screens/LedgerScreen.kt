@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -11,6 +12,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,12 +39,10 @@ import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -50,9 +50,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,12 +61,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.MoneyMath
 import com.example.data.local.CategoryEntity
@@ -78,6 +76,13 @@ import com.example.ui.components.BrandedEmptyState
 import com.example.ui.components.EmptyStateKind
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabLedgerSkeleton
+import com.example.ui.components.HisabOriginMenu
+import com.example.ui.components.HisabOriginMenuItem
+import com.example.ui.components.HisabScrollablePillStrip
+import com.example.ui.components.HisabSearchField
+import com.example.ui.components.HisabSkeletonHandoff
+import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabTertiaryButton
 import com.example.ui.components.HisabText
 import com.example.ui.components.MoneyText
@@ -115,7 +120,6 @@ fun LedgerScreen(
     val masked = state.prefs.privacyMode
 
     var query by remember { mutableStateOf("") }
-    var searchFocused by remember { mutableStateOf(false) }
     var typeFilter by remember { mutableStateOf("ALL") }
     var accountFilter by remember { mutableStateOf<String?>(null) }
     var categoryFilter by remember { mutableStateOf<String?>(null) }
@@ -214,6 +218,10 @@ fun LedgerScreen(
         }
     }
 
+    HisabSkeletonHandoff(
+        isLoading = !state.ready,
+        skeleton = { HisabLedgerSkeleton() },
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -264,13 +272,16 @@ fun LedgerScreen(
                     animationSpec = HisabMotion.smallStateTween(reduced),
                     label = "ledger_net_color",
                 )
-                HisabCard(contentPadding = 16.dp) {
+                HisabStaggeredReveal(index = 0) {
+                HisabCard(contentPadding = 14.dp, glass = true) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            HisabText(s.income, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                            HisabText("↑ ${s.income}", style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                            Spacer(Modifier.height(2.dp))
                             MoneyText(
                                 text = MoneyMath.formatMoney(filteredIncomeMinor, cur, bnDigits, privacyMasked = masked),
                                 color = extra.income,
@@ -278,8 +289,16 @@ fun LedgerScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            HisabText(s.expense, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                        VerticalDivider(
+                            modifier = Modifier.height(28.dp),
+                            color = extra.border,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            HisabText("↓ ${s.expense}", style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                            Spacer(Modifier.height(2.dp))
                             MoneyText(
                                 text = MoneyMath.formatMoney(filteredExpenseMinor, cur, bnDigits, privacyMasked = masked),
                                 color = extra.expense,
@@ -287,8 +306,13 @@ fun LedgerScreen(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
+                        VerticalDivider(
+                            modifier = Modifier.height(28.dp),
+                            color = extra.border,
+                        )
                         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                             HisabText(s.netFlow, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                            Spacer(Modifier.height(2.dp))
                             MoneyText(
                                 text = MoneyMath.formatMoney(net, cur, bnDigits, showPlus = true, privacyMasked = masked),
                                 color = netColor,
@@ -298,64 +322,38 @@ fun LedgerScreen(
                         }
                     }
                 }
+                }
             }
         }
 
-        // Search input with focus highlight animation
+        // Standardized Search Field
         item {
-            val searchBg by animateColorAsState(
-                targetValue = if (searchFocused) extra.surface else extra.subtleSurface.copy(alpha = 0.65f),
-                animationSpec = HisabMotion.smallStateTween(reduced),
-                label = "ledger_search_bg",
-            )
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { HisabText(s.searchTransactions, style = MaterialTheme.typography.bodyMedium, color = extra.textSecondary) },
-                leadingIcon = {
-                    Icon(
-                        Icons.Outlined.Search,
-                        null,
-                        tint = if (searchFocused) extra.primary else extra.textSecondary,
-                    )
-                },
-                trailingIcon = if (query.isNotEmpty()) {
-                    { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, s.close) } }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = searchBg,
-                    unfocusedContainerColor = searchBg,
-                    focusedBorderColor = extra.primary,
-                    unfocusedBorderColor = extra.border,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { searchFocused = it.isFocused }
-                    .testTag("ledger_search_input"),
-            )
+            HisabStaggeredReveal(index = 1) {
+                HisabSearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = s.searchTransactions,
+                    clearContentDescription = s.close,
+                    fieldTestTag = "ledger_search_input",
+                )
+            }
         }
 
-        // Type + Account + Category Filter Strips
+        // Type + Account + Category Filter Strips (Tap Pill Glide)
         item {
+            HisabStaggeredReveal(index = 2) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val filters = listOf(
+                HisabScrollablePillStrip(
+                    options = listOf(
                         "ALL" to s.all,
                         "EXPENSE" to s.expense,
                         "INCOME" to s.income,
                         "TRANSFER" to s.transfer,
-                    )
-                    items(filters) { (key, label) ->
-                        FilterChip(
-                            selected = typeFilter == key,
-                            onClick = { typeFilter = key },
-                            label = { HisabText(label, style = MaterialTheme.typography.labelMedium) },
-                        )
-                    }
-                    if (hasFilters) {
-                        item {
+                    ),
+                    selected = typeFilter,
+                    onSelect = { typeFilter = it },
+                    trailingAction = if (hasFilters) {
+                        {
                             FilterChip(
                                 selected = false,
                                 onClick = {
@@ -366,51 +364,34 @@ fun LedgerScreen(
                                     selectedDay = null
                                 },
                                 label = { HisabText(s.clearFilters, style = MaterialTheme.typography.labelMedium, color = extra.expense) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
-                    }
-                }
+                    } else null,
+                )
                 if (state.accounts.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = accountFilter == null,
-                                onClick = { accountFilter = null },
-                                label = { HisabText(s.filterAllAccounts, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                        items(state.accounts.filter { !it.archived }, key = { it.id }) { acc ->
-                            FilterChip(
-                                selected = accountFilter == acc.id,
-                                onClick = { accountFilter = if (accountFilter == acc.id) null else acc.id },
-                                label = { HisabText(acc.name, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
+                    val accountOptions = remember(state.accounts, s.filterAllAccounts) {
+                        listOf<Pair<String?, String>>(null to s.filterAllAccounts) +
+                            state.accounts.filter { !it.archived }.map { it.id to it.name }
                     }
+                    HisabScrollablePillStrip(
+                        options = accountOptions,
+                        selected = accountFilter,
+                        onSelect = { accountFilter = it },
+                    )
                 }
                 if (state.categories.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            FilterChip(
-                                selected = categoryFilter == null,
-                                onClick = { categoryFilter = null },
-                                label = { HisabText(s.filterAllCategories, style = MaterialTheme.typography.labelSmall) },
-                            )
-                        }
-                        items(state.categories.filter { !it.archived }, key = { it.id }) { cat ->
-                            FilterChip(
-                                selected = categoryFilter == cat.id,
-                                onClick = { categoryFilter = if (categoryFilter == cat.id) null else cat.id },
-                                label = {
-                                    HisabText(
-                                        if (isBn) cat.nameBn else cat.nameEn,
-                                        style = MaterialTheme.typography.labelSmall,
-                                    )
-                                },
-                            )
-                        }
+                    val catOptions = remember(state.categories, s.filterAllCategories, isBn) {
+                        listOf<Pair<String?, String>>(null to s.filterAllCategories) +
+                            state.categories.filter { !it.archived }.map { it.id to (if (isBn) it.nameBn else it.nameEn) }
                     }
+                    HisabScrollablePillStrip(
+                        options = catOptions,
+                        selected = categoryFilter,
+                        onSelect = { categoryFilter = it },
+                    )
                 }
+            }
             }
         }
 
@@ -503,19 +484,34 @@ fun LedgerScreen(
                                         val dayNum = cellIdx - firstDayOfWeek + 1
                                         if (dayNum in 1..daysInMonth) {
                                             val isSelected = selectedDay == dayNum
+                                            val nowCal = remember { Calendar.getInstance() }
+                                            val isToday = yr == nowCal.get(Calendar.YEAR) &&
+                                                mo == nowCal.get(Calendar.MONTH) &&
+                                                dayNum == nowCal.get(Calendar.DAY_OF_MONTH)
                                             val mark = dayMarks[dayNum]
                                             val cellBg by animateColorAsState(
-                                                targetValue = if (isSelected) extra.primary else Color.Transparent,
+                                                targetValue = if (isSelected) extra.brandPrimary else Color.Transparent,
                                                 animationSpec = HisabMotion.fastTween(reduced),
                                                 label = "cal_day_bg",
+                                            )
+                                            val cellScale by animateFloatAsState(
+                                                targetValue = if (isSelected && !reduced) 1.08f else 1f,
+                                                animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+                                                label = "cal_day_scale",
                                             )
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .aspectRatio(1f)
                                                     .padding(2.dp)
+                                                    .scale(cellScale)
                                                     .clip(CircleShape)
                                                     .background(cellBg)
+                                                    .then(
+                                                        if (isToday && !isSelected) {
+                                                            Modifier.border(1.dp, extra.secondary.copy(alpha = 0.7f), CircleShape)
+                                                        } else Modifier
+                                                    )
                                                     .clickable { selectedDay = if (isSelected) null else dayNum },
                                                 contentAlignment = Alignment.Center,
                                             ) {
@@ -523,12 +519,13 @@ fun LedgerScreen(
                                                     HisabText(
                                                         text = if (bnDigits) MoneyMath.toBanglaDigits("$dayNum") else "$dayNum",
                                                         style = MaterialTheme.typography.labelMedium,
-                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary else extra.textPrimary,
+                                                        color = if (isSelected) Color.White else extra.textPrimary,
+                                                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
                                                     )
                                                     if (mark != null) {
                                                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                            if (mark.first) Box(Modifier.size(4.dp).clip(CircleShape).background(extra.income))
-                                                            if (mark.second) Box(Modifier.size(4.dp).clip(CircleShape).background(extra.expense))
+                                                            if (mark.first) Box(Modifier.size(4.dp).clip(CircleShape).background(if (isSelected) Color.White else extra.income))
+                                                            if (mark.second) Box(Modifier.size(4.dp).clip(CircleShape).background(if (isSelected) Color.White.copy(alpha = 0.85f) else extra.expense))
                                                         }
                                                     }
                                                 }
@@ -570,12 +567,9 @@ fun LedgerScreen(
             }
         } else if (sortHigh) {
             item(key = "sorted_high_list") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = extra.surface,
-                    border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
+                HisabCard(
+                    contentPadding = 0.dp,
                     modifier = Modifier
-                        .fillMaxWidth()
                         .animateItem()
                         .animateContentSize(HisabMotion.intSizeTween(reduced)),
                 ) {
@@ -635,12 +629,9 @@ fun LedgerScreen(
                     }
                 }
                 item(key = "group_${group.dayKey}") {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = extra.surface,
-                        border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
+                    HisabCard(
+                        contentPadding = 0.dp,
                         modifier = Modifier
-                            .fillMaxWidth()
                             .animateItem()
                             .animateContentSize(HisabMotion.intSizeTween(reduced)),
                     ) {
@@ -676,6 +667,7 @@ fun LedgerScreen(
                 }
             }
         }
+    }
     }
 }
 
@@ -727,27 +719,28 @@ private fun LedgerOverflowRow(
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                    DropdownMenu(
+                    HisabOriginMenu(
                         expanded = menuOpen,
                         onDismissRequest = { menuOpen = false },
-                        containerColor = extra.elevated,
-                    ) {
-                        DropdownMenuItem(
-                            text = { HisabText(editLabel, style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; onEdit() },
-                        )
-                        DropdownMenuItem(
-                            text = { HisabText(duplicateLabel, style = MaterialTheme.typography.bodyMedium) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; onDuplicate() },
-                        )
-                        DropdownMenuItem(
-                            text = { HisabText(deleteLabel, style = MaterialTheme.typography.bodyMedium, color = extra.expense) },
-                            leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, tint = extra.expense, modifier = Modifier.size(18.dp)) },
-                            onClick = { menuOpen = false; onDelete() },
-                        )
-                    }
+                        items = listOf(
+                            HisabOriginMenuItem(
+                                label = editLabel,
+                                icon = Icons.Outlined.Edit,
+                                onClick = onEdit,
+                            ),
+                            HisabOriginMenuItem(
+                                label = duplicateLabel,
+                                icon = Icons.Outlined.ContentCopy,
+                                onClick = onDuplicate,
+                            ),
+                            HisabOriginMenuItem(
+                                label = deleteLabel,
+                                icon = Icons.Outlined.DeleteOutline,
+                                isDestructive = true,
+                                onClick = onDelete,
+                            ),
+                        ),
+                    )
                 }
             },
         )
@@ -758,8 +751,9 @@ private fun LedgerOverflowRow(
             exit = HisabMotion.expandableExit(reduced),
         ) {
             Surface(
-                color = extra.subtleSurface.copy(alpha = 0.72f),
+                color = extra.subtleSurface.copy(alpha = 0.85f),
                 shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, extra.border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)

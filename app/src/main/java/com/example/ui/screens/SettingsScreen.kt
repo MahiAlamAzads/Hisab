@@ -2,8 +2,14 @@ package com.example.ui.screens
 
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
@@ -25,31 +32,31 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Fingerprint
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
-import com.example.core.CsvImportExport
 import com.example.core.CsvParsedRow
 import com.example.core.MoneyMath
 import com.example.core.SupportedCurrency
@@ -59,24 +66,32 @@ import com.example.i18n.AppLanguage
 import com.example.ui.HisabUiState
 import com.example.ui.components.BrandedEmptyState
 import com.example.ui.components.EmptyStateKind
+import com.example.ui.components.HisabButtonState
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabDestructiveButton
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabPillGlideGroup
 import com.example.ui.components.HisabPrimaryButton
+import com.example.ui.components.HisabProgressButton
 import com.example.ui.components.HisabSecondaryButton
+import com.example.ui.components.HisabStaggeredReveal
+import com.example.ui.components.HisabSyncStatusChip
 import com.example.ui.components.HisabTertiaryButton
 import com.example.ui.components.HisabText
+import com.example.ui.components.HisabToggleSwitch
 import com.example.ui.components.MoneyText
+import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.accountIconFor
 import com.example.ui.security.BiometricAvailability
 import com.example.ui.security.BiometricLockHelper
 import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ThemeMode
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -89,6 +104,7 @@ fun SettingsScreen(
     onAccentChange: (AccentPreset) -> Unit,
     onBanglaDigitsChange: (Boolean) -> Unit,
     onPrivacyModeChange: (Boolean) -> Unit,
+    onReducedMotionChange: (Boolean) -> Unit = {},
     onBiometricLockChange: (Boolean) -> Unit = {},
     onSetPin: (String) -> Unit,
     onRemovePin: () -> Unit,
@@ -99,11 +115,14 @@ fun SettingsScreen(
     onDeleteAllData: () -> Unit,
     onImportCsv: (List<CsvParsedRow>, String) -> Unit,
     onExportJsonBackup: suspend () -> String,
+    onOpenThemes: () -> Unit = {},
+    onOpenRewards: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember { CredentialManager.create(context) }
@@ -115,6 +134,12 @@ fun SettingsScreen(
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCsvDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    var appearanceExpanded by rememberSaveable { mutableStateOf(true) }
+    var privacyExpanded by rememberSaveable { mutableStateOf(true) }
+    var accountsExpanded by rememberSaveable { mutableStateOf(true) }
+    var backupExpanded by rememberSaveable { mutableStateOf(false) }
+    var aboutExpanded by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -130,26 +155,43 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HisabIconActionButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = s.back,
-                    onClick = onBack,
-                    tint = extra.textPrimary,
-                    modifier = Modifier.testTag("settings_back_button"),
-                )
-                Spacer(Modifier.width(4.dp))
-                HisabText(
-                    text = s.settings,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = extra.textPrimary,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HisabIconActionButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = s.back,
+                        onClick = onBack,
+                        tint = extra.textPrimary,
+                        modifier = Modifier.testTag("settings_back_button"),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    HisabText(
+                        text = s.settings,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = extra.textPrimary,
+                    )
+                }
+                HisabSyncStatusChip(
+                    isSignedIn = state.currentUser != null,
+                    isSyncing = state.isSyncing,
+                    hasSyncError = state.syncError != null,
+                    strings = s,
+                    onClick = if (state.currentUser != null) onSyncNow else null,
                 )
             }
         }
 
         // Account & Cloud Sync Card
         item {
-            HisabCard {
+            HisabStaggeredReveal(index = 0) {
+            HisabCard(
+                glass = true,
+                modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced)),
+            ) {
                 val user = state.currentUser
                 if (user != null) {
                     HisabText(s.signedInAs, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
@@ -160,14 +202,35 @@ fun SettingsScreen(
                         color = extra.textPrimary,
                     )
                     user.email?.let { HisabText(it, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary) }
+                    AnimatedVisibility(
+                        visible = state.syncError != null,
+                        enter = HisabMotion.expandableEnter(reduced),
+                        exit = HisabMotion.expandableExit(reduced),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(8.dp))
+                            HisabText(
+                                text = "${s.syncErrorTitle}: ${state.syncError ?: s.syncErrorBody}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.expense,
+                            )
+                        }
+                    }
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HisabPrimaryButton(
-                            text = s.syncNow,
+                        HisabProgressButton(
+                            text = if (state.syncError != null) s.retry else s.syncNow,
+                            state = when {
+                                state.isSyncing -> HisabButtonState.LOADING
+                                state.syncError != null -> HisabButtonState.ERROR
+                                else -> HisabButtonState.IDLE
+                            },
                             icon = Icons.Outlined.CloudSync,
-                            loading = state.isSyncing,
+                            loadingText = s.loading,
+                            errorText = s.retry,
                             onClick = onSyncNow,
                             modifier = Modifier.weight(1f),
+                            testTag = "settings_sync_button",
                         )
                         HisabSecondaryButton(
                             text = s.signOut,
@@ -184,9 +247,15 @@ fun SettingsScreen(
                     HisabText(s.guestModeActive, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
                     Spacer(Modifier.height(4.dp))
                     HisabText(s.guestModeNote, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                    authError?.let {
-                        Spacer(Modifier.height(6.dp))
-                        HisabText(it, color = extra.expense, style = MaterialTheme.typography.bodySmall)
+                    AnimatedVisibility(
+                        visible = authError != null,
+                        enter = HisabMotion.expandableEnter(reduced),
+                        exit = HisabMotion.expandableExit(reduced),
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(6.dp))
+                            HisabText(authError.orEmpty(), color = extra.expense, style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
                     HisabPrimaryButton(
@@ -208,288 +277,428 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
-
-        // Language, Currency & Appearance
-        item {
-            HisabCard {
-                HisabText(s.chooseLanguage, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppLanguage.entries.forEach { lang ->
-                        FilterChip(
-                            selected = state.prefs.language == lang,
-                            onClick = { onLanguageChange(lang) },
-                            label = { HisabText(lang.label, style = MaterialTheme.typography.labelLarge) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                HisabText(s.chooseCurrency, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SupportedCurrency.entries.forEach { cur ->
-                        FilterChip(
-                            selected = state.prefs.defaultCurrency == cur.code,
-                            onClick = { onCurrencyChange(cur.code) },
-                            label = { HisabText("${cur.symbol} ${cur.code}", style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                HisabText(s.appearance, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(ThemeMode.DARK to s.themeDark, ThemeMode.LIGHT to s.themeLight, ThemeMode.SYSTEM to s.themeSystem).forEach { (m, l) ->
-                        FilterChip(
-                            selected = state.prefs.themeMode == m,
-                            onClick = { onThemeModeChange(m) },
-                            label = { HisabText(l, style = MaterialTheme.typography.labelMedium) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                HisabText(s.accentColor, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-                Spacer(Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AccentPreset.entries.forEach { preset ->
-                        FilterChip(
-                            selected = state.prefs.accentPreset == preset,
-                            onClick = { onAccentChange(preset) },
-                            label = { Text(preset.name.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() }) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HisabText(s.banglaDigits, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
-                    Switch(state.prefs.useBanglaDigits, onBanglaDigitsChange)
-                }
             }
         }
 
-        // Privacy & PIN Lock
+        // Language, Currency, Appearance & Reduced Motion
         item {
-            HisabCard {
-                HisabText(s.privacySecurity, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            HisabStaggeredReveal(index = 1) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
+                ExpandableSettingsHeader(
+                    title = s.appearance,
+                    expanded = appearanceExpanded,
+                    onToggle = { appearanceExpanded = !appearanceExpanded },
+                    testTag = "settings_section_appearance",
+                )
+                AnimatedVisibility(
+                    visible = appearanceExpanded,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        HisabText(s.privacyMode, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
-                        HisabText(s.privacyModeDesc, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                    }
-                    Switch(state.prefs.privacyMode, onPrivacyModeChange)
-                }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    HisabSecondaryButton(
-                        text = if (state.prefs.hasPinLock) "Change PIN" else s.setPin,
-                        icon = Icons.Outlined.Lock,
-                        onClick = { showPinDialog = true },
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.prefs.hasPinLock) {
-                        HisabTertiaryButton(
-                            text = s.removePin,
-                            onClick = onRemovePin,
-                            color = extra.expense,
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        HisabText(s.chooseLanguage, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                        Spacer(Modifier.height(8.dp))
+                        HisabPillGlideGroup(
+                            options = AppLanguage.entries.map { it to it.label },
+                            selected = state.prefs.language,
+                            onSelect = onLanguageChange,
                         )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                HorizontalDivider(color = extra.border.copy(alpha = 0.55f))
-                Spacer(Modifier.height(12.dp))
-                val bioAvailability = remember(context) { BiometricLockHelper.checkAvailability(context) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Fingerprint,
-                            contentDescription = s.biometricLock,
-                            tint = extra.primary,
-                            modifier = Modifier.size(20.dp),
+                        Spacer(Modifier.height(14.dp))
+                        HisabText(s.chooseCurrency, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SupportedCurrency.entries.forEach { cur ->
+                                FilterChip(
+                                    selected = state.prefs.defaultCurrency == cur.code,
+                                    onClick = { onCurrencyChange(cur.code) },
+                                    label = { HisabText("${cur.symbol} ${cur.code}", style = MaterialTheme.typography.labelMedium) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        HisabText(s.chooseTheme, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                        Spacer(Modifier.height(8.dp))
+                        HisabPillGlideGroup(
+                            options = listOf(
+                                ThemeMode.DARK to s.themeDark,
+                                ThemeMode.LIGHT to s.themeLight,
+                                ThemeMode.SYSTEM to s.themeSystem,
+                            ),
+                            selected = state.prefs.themeMode,
+                            onSelect = onThemeModeChange,
+                            compact = true,
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            HisabText(s.biometricLock, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
-                            HisabText(
-                                text = when (bioAvailability) {
-                                    BiometricAvailability.AVAILABLE -> s.biometricLockDesc
-                                    BiometricAvailability.NONE_ENROLLED -> s.biometricNotEnrolled
-                                    BiometricAvailability.UNAVAILABLE -> s.biometricUnavailable
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = extra.textSecondary,
+                        Spacer(Modifier.height(14.dp))
+                        HisabText(s.accentColor, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                        Spacer(Modifier.height(8.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AccentPreset.entries.forEach { preset ->
+                                FilterChip(
+                                    selected = state.prefs.accentPreset == preset,
+                                    onClick = { onAccentChange(preset) },
+                                    label = {
+                                        HisabText(
+                                            text = preset.name.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() },
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HisabText(s.banglaDigits, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                            HisabToggleSwitch(state.prefs.useBanglaDigits, onBanglaDigitsChange)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f).padding(end = 10.dp)) {
+                                HisabText(s.reducedMotion, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                                HisabText(s.reducedMotionDesc, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                            }
+                            HisabToggleSwitch(
+                                checked = state.prefs.reducedMotion,
+                                onCheckedChange = onReducedMotionChange,
+                                modifier = Modifier.testTag("reduced_motion_switch"),
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HisabSecondaryButton(
+                                text = s.openThemeStudio,
+                                onClick = onOpenThemes,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_open_theme_studio"),
+                            )
+                            HisabSecondaryButton(
+                                text = s.openRewardsCenter,
+                                onClick = onOpenRewards,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_open_rewards"),
                             )
                         }
                     }
-                    Switch(
-                        checked = state.prefs.biometricLockEnabled,
-                        onCheckedChange = { wantEnabled ->
-                            biometricNote = null
-                            if (!wantEnabled) {
-                                onBiometricLockChange(false)
-                            } else {
-                                when (BiometricLockHelper.checkAvailability(context)) {
-                                    BiometricAvailability.AVAILABLE -> {
-                                        BiometricLockHelper.authenticate(
-                                            context = context,
-                                            title = s.biometricLock,
-                                            subtitle = s.biometricPromptSubtitle,
-                                            negativeButtonText = s.cancel,
-                                            allowDeviceCredentialFallback = false,
-                                            onSuccess = { onBiometricLockChange(true) },
-                                            onError = { err -> biometricNote = err },
-                                            onCancelled = {},
-                                        )
-                                    }
-                                    BiometricAvailability.NONE_ENROLLED -> {
-                                        biometricNote = s.biometricNotEnrolled
-                                        BiometricLockHelper.launchEnrollmentSettings(context)
-                                    }
-                                    BiometricAvailability.UNAVAILABLE -> {
-                                        biometricNote = s.biometricUnavailable
-                                    }
+                }
+            }
+            }
+        }
+
+        // Privacy & PIN / Fingerprint Lock
+        item {
+            HisabStaggeredReveal(index = 2) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
+                ExpandableSettingsHeader(
+                    title = s.privacySecurity,
+                    expanded = privacyExpanded,
+                    onToggle = { privacyExpanded = !privacyExpanded },
+                    testTag = "settings_section_privacy",
+                )
+                AnimatedVisibility(
+                    visible = privacyExpanded,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                HisabText(s.privacyMode, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                                HisabText(s.privacyModeDesc, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                            }
+                            HisabToggleSwitch(state.prefs.privacyMode, onPrivacyModeChange)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            HisabSecondaryButton(
+                                text = if (state.prefs.hasPinLock) s.changePin else s.setPin,
+                                icon = Icons.Outlined.Lock,
+                                onClick = { showPinDialog = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_set_pin_button"),
+                            )
+                            AnimatedVisibility(
+                                visible = state.prefs.hasPinLock,
+                                enter = HisabMotion.expandableEnter(reduced),
+                                exit = HisabMotion.expandableExit(reduced),
+                            ) {
+                                HisabTertiaryButton(
+                                    text = s.removePin,
+                                    onClick = onRemovePin,
+                                    color = extra.expense,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f))
+                        Spacer(Modifier.height(12.dp))
+                        val bioAvailability = remember(context) { BiometricLockHelper.checkAvailability(context) }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Fingerprint,
+                                    contentDescription = s.biometricLock,
+                                    tint = extra.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    HisabText(s.biometricLock, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                                    HisabText(
+                                        text = when (bioAvailability) {
+                                            BiometricAvailability.AVAILABLE -> s.biometricLockDesc
+                                            BiometricAvailability.NONE_ENROLLED -> s.biometricNotEnrolled
+                                            BiometricAvailability.UNAVAILABLE -> s.biometricUnavailable
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = extra.textSecondary,
+                                    )
                                 }
                             }
-                        },
-                        modifier = Modifier.testTag("biometric_lock_switch"),
-                    )
+                            HisabToggleSwitch(
+                                checked = state.prefs.biometricLockEnabled,
+                                onCheckedChange = { wantEnabled ->
+                                    biometricNote = null
+                                    if (!wantEnabled) {
+                                        onBiometricLockChange(false)
+                                    } else {
+                                        when (BiometricLockHelper.checkAvailability(context)) {
+                                            BiometricAvailability.AVAILABLE -> {
+                                                BiometricLockHelper.authenticate(
+                                                    context = context,
+                                                    title = s.biometricLock,
+                                                    subtitle = s.biometricPromptSubtitle,
+                                                    negativeButtonText = s.cancel,
+                                                    allowDeviceCredentialFallback = false,
+                                                    onSuccess = { onBiometricLockChange(true) },
+                                                    onError = { err -> biometricNote = err },
+                                                    onCancelled = {},
+                                                )
+                                            }
+                                            BiometricAvailability.NONE_ENROLLED -> {
+                                                biometricNote = s.biometricNotEnrolled
+                                                BiometricLockHelper.launchEnrollmentSettings(context)
+                                            }
+                                            BiometricAvailability.UNAVAILABLE -> {
+                                                biometricNote = s.biometricUnavailable
+                                            }
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.testTag("biometric_lock_switch"),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = biometricNote != null,
+                            enter = HisabMotion.expandableEnter(reduced),
+                            exit = HisabMotion.expandableExit(reduced),
+                        ) {
+                            Column {
+                                Spacer(Modifier.height(6.dp))
+                                HisabText(biometricNote.orEmpty(), style = MaterialTheme.typography.bodySmall, color = extra.expense)
+                            }
+                        }
+                    }
                 }
-                biometricNote?.let { note ->
-                    Spacer(Modifier.height(6.dp))
-                    HisabText(note, style = MaterialTheme.typography.bodySmall, color = extra.expense)
-                }
+            }
             }
         }
 
         // Accounts Manager
         item {
-            HisabCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+            HisabStaggeredReveal(index = 3) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
+                ExpandableSettingsHeader(
+                    title = s.manageAccounts,
+                    leadingIcon = Icons.Outlined.AccountBalanceWallet,
+                    expanded = accountsExpanded,
+                    onToggle = { accountsExpanded = !accountsExpanded },
+                    testTag = "settings_section_accounts",
+                )
+                AnimatedVisibility(
+                    visible = accountsExpanded,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.AccountBalanceWallet, null, tint = extra.primary, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        HisabText(s.manageAccounts, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                    }
-                    HisabTertiaryButton(
-                        text = s.add,
-                        icon = Icons.Outlined.Add,
-                        onClick = { showAccountDialog = true },
-                    )
-                }
-                HisabText(s.manualTrackingNote, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                Spacer(Modifier.height(10.dp))
-                if (state.accounts.isEmpty()) {
-                    BrandedEmptyState(
-                        title = s.noAccountsTitle,
-                        body = s.noAccountsBody,
-                        kind = EmptyStateKind.NO_ACCOUNTS,
-                        showIllustration = false,
-                    )
-                } else {
-                    state.accounts.forEachIndexed { idx, acc ->
-                        if (idx > 0) HorizontalDivider(color = extra.border.copy(alpha = 0.5f))
+                    Column {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                Icon(accountIconFor(acc.accountType), null, tint = extra.textSecondary, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Column {
-                                    HisabText(acc.name, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
-                                    HisabText(acc.accountType.replace("_", " "), style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                            HisabText(
+                                s.manualTrackingNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.textSecondary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            HisabTertiaryButton(
+                                text = s.add,
+                                icon = Icons.Outlined.Add,
+                                onClick = { showAccountDialog = true },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        if (state.accounts.isEmpty()) {
+                            BrandedEmptyState(
+                                title = s.noAccountsTitle,
+                                body = s.noAccountsBody,
+                                kind = EmptyStateKind.NO_ACCOUNTS,
+                                showIllustration = false,
+                            )
+                        } else {
+                            state.accounts.forEachIndexed { idx, acc ->
+                                if (idx > 0) HorizontalDivider(color = extra.border.copy(alpha = 0.5f))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                        HisabAccountBadge(
+                                            accountType = acc.accountType,
+                                            size = 36.dp,
+                                            contentDescription = acc.name,
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column {
+                                            HisabText(acc.name, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                                            HisabText(acc.accountType.replace("_", " "), style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                                        }
+                                    }
+                                    MoneyText(
+                                        text = MoneyMath.formatMoney(
+                                            state.accountBalances[acc.id] ?: 0L,
+                                            acc.currency,
+                                            state.prefs.useBanglaDigits,
+                                            privacyMasked = state.prefs.privacyMode,
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = extra.textPrimary,
+                                    )
                                 }
                             }
-                            MoneyText(
-                                text = MoneyMath.formatMoney(
-                                    state.accountBalances[acc.id] ?: 0L,
-                                    acc.currency,
-                                    state.prefs.useBanglaDigits,
-                                    privacyMasked = state.prefs.privacyMode,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extra.textPrimary,
-                            )
                         }
                     }
                 }
             }
-        }
-
-        // Backup & Import Center
-        item {
-            HisabCard {
-                HisabText(s.backupRestore, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                Spacer(Modifier.height(12.dp))
-                HisabSecondaryButton(
-                    text = s.csvImportCenter,
-                    icon = Icons.Outlined.UploadFile,
-                    onClick = { showCsvDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                HisabSecondaryButton(
-                    text = s.exportJsonBackup,
-                    icon = Icons.Outlined.Share,
-                    onClick = {
-                        scope.launch {
-                            val json = onExportJsonBackup()
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "application/json"
-                                putExtra(Intent.EXTRA_SUBJECT, "Hisab-হিসাব Backup")
-                                putExtra(Intent.EXTRA_TEXT, json)
-                            }
-                            context.startActivity(Intent.createChooser(intent, s.exportJsonBackup))
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 
-        // About EdgarWorks
+        // Backup & Import Center (Expandable)
         item {
-            HisabCard {
-                HisabText(s.aboutTitle, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                Spacer(Modifier.height(6.dp))
-                HisabText(s.aboutDescription, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                Spacer(Modifier.height(10.dp))
-                HisabText(
-                    text = "${s.creatorBy} · ${s.studioName}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = extra.primary,
+            HisabStaggeredReveal(index = 4) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
+                ExpandableSettingsHeader(
+                    title = s.backupRestore,
+                    expanded = backupExpanded,
+                    onToggle = { backupExpanded = !backupExpanded },
+                    testTag = "settings_section_backup",
                 )
-                Spacer(Modifier.height(6.dp))
-                HisabText(s.rewardsNote, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                Spacer(Modifier.height(4.dp))
-                HisabText(s.localOnlyNotice, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                AnimatedVisibility(
+                    visible = backupExpanded,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(12.dp))
+                        HisabSecondaryButton(
+                            text = s.csvImportCenter,
+                            icon = Icons.Outlined.UploadFile,
+                            onClick = { showCsvDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        HisabSecondaryButton(
+                            text = s.exportJsonBackup,
+                            icon = Icons.Outlined.Share,
+                            onClick = {
+                                scope.launch {
+                                    val json = onExportJsonBackup()
+                                    val intent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "application/json"
+                                        putExtra(Intent.EXTRA_SUBJECT, "Hisab-হিসাব Backup")
+                                        putExtra(Intent.EXTRA_TEXT, json)
+                                    }
+                                    context.startActivity(Intent.createChooser(intent, s.exportJsonBackup))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+            }
+        }
+
+        // About EdgarWorks (Expandable)
+        item {
+            HisabStaggeredReveal(index = 5) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
+                ExpandableSettingsHeader(
+                    title = s.aboutTitle,
+                    expanded = aboutExpanded,
+                    onToggle = { aboutExpanded = !aboutExpanded },
+                    testTag = "settings_section_about",
+                )
+                AnimatedVisibility(
+                    visible = aboutExpanded,
+                    enter = HisabMotion.expandableEnter(reduced),
+                    exit = HisabMotion.expandableExit(reduced),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(8.dp))
+                        HisabText(s.aboutDescription, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                        Spacer(Modifier.height(10.dp))
+                        HisabText(
+                            text = "${s.creatorBy} · ${s.studioName}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = extra.primary,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        HisabText(s.rewardsNote, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        HisabText(s.localOnlyNotice, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                    }
+                }
+            }
             }
         }
 
@@ -505,138 +714,87 @@ fun SettingsScreen(
     }
 
     if (showPinDialog) {
-        var pin by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showPinDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.setPin, style = MaterialTheme.typography.titleLarge) },
-            text = {
-                OutlinedTextField(
-                    value = pin,
-                    onValueChange = { if (it.length <= 4) pin = it.filter { ch -> ch.isDigit() } },
-                    label = { Text(s.appLockPin) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (pin.length == 4) {
-                        onSetPin(pin)
-                        showPinDialog = false
-                    }
-                }) { Text(s.save) }
-            },
-            dismissButton = { TextButton({ showPinDialog = false }) { Text(s.cancel) } },
+        SetPinDialog(
+            strings = s,
+            hasExistingPin = state.prefs.hasPinLock,
+            onDismiss = { showPinDialog = false },
+            onConfirmPin = onSetPin,
         )
     }
 
     if (showAccountDialog) {
-        var name by remember { mutableStateOf("") }
-        var type by remember { mutableStateOf("BANK") }
-        var openBal by remember { mutableStateOf("0") }
-        var limitText by remember { mutableStateOf("0") }
-        AlertDialog(
-            onDismissRequest = { showAccountDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.addAccount, style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(s.accountName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("CASH", "BKASH", "NAGAD", "ROCKET", "BANK", "SAVINGS", "CREDIT_CARD").forEach { t ->
-                            FilterChip(
-                                selected = type == t,
-                                onClick = { type = t },
-                                label = { Text(t) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
-                    OutlinedTextField(openBal, { openBal = it }, label = { Text(s.openingBalance) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    if (type == "CREDIT_CARD") {
-                        OutlinedTextField(limitText, { limitText = it }, label = { Text(s.creditLimit) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (name.isBlank()) return@TextButton
-                    onSaveAccount(
-                        AccountEntity(
-                            id = "acc_${UUID.randomUUID().toString().take(8)}",
-                            name = name.trim(),
-                            accountType = type,
-                            currency = state.prefs.defaultCurrency,
-                            openingBalanceMinor = MoneyMath.parseToMinorUnits(openBal) ?: 0L,
-                            creditLimitMinor = MoneyMath.parseToMinorUnits(limitText) ?: 0L,
-                        )
-                    )
-                    showAccountDialog = false
-                }) { Text(s.save) }
-            },
-            dismissButton = { TextButton({ showAccountDialog = false }) { Text(s.cancel) } },
+        AddAccountDialog(
+            strings = s,
+            defaultCurrency = state.prefs.defaultCurrency,
+            onDismiss = { showAccountDialog = false },
+            onSaveAccount = onSaveAccount,
         )
     }
 
     if (showCsvDialog) {
-        var csvText by remember { mutableStateOf("") }
-        val existingSigs = remember(state.transactions) {
-            state.transactions.map { "|${it.txType}|${it.amountMinor}|${it.description}" }.toSet()
-        }
-        val parsed = remember(csvText) { CsvImportExport.parseCsvRows(csvText, existingSigs, state.prefs.defaultCurrency) }
-        AlertDialog(
-            onDismissRequest = { showCsvDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.csvImportCenter, style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = csvText,
-                        onValueChange = { csvText = it },
-                        label = { Text("Paste CSV rows") },
-                        placeholder = { Text("Date,Type,Amount,Currency,Category,Description,Merchant") },
-                        minLines = 4,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    HisabText(
-                        text = "${s.importPreview}: ${parsed.size} rows (${parsed.count { it.isDuplicate }} ${s.duplicatesSkipped})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = extra.textSecondary,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = parsed.isNotEmpty(),
-                    onClick = {
-                        val accId = state.accounts.firstOrNull()?.id ?: return@TextButton
-                        onImportCsv(parsed, accId)
-                        showCsvDialog = false
-                    },
-                ) { Text(s.importConfirm) }
-            },
-            dismissButton = { TextButton({ showCsvDialog = false }) { Text(s.cancel) } },
+        CsvImportDialog(
+            state = state,
+            onDismiss = { showCsvDialog = false },
+            onImportCsv = onImportCsv,
         )
     }
 
     if (showDeleteConfirm) {
-        AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.deleteAccount, style = MaterialTheme.typography.titleLarge) },
-            text = { HisabText(s.deleteAccountConfirm, style = MaterialTheme.typography.bodyMedium) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDeleteConfirm = false
-                    scope.launch {
-                        onDeleteAllData()
-                        HisabAuthManager.signOut(credentialManager)
-                        onSignOutComplete()
-                    }
-                }) { Text(s.confirm, color = extra.expense) }
+        DeleteDataConfirmDialog(
+            strings = s,
+            onDismiss = { showDeleteConfirm = false },
+            onConfirmDelete = {
+                showDeleteConfirm = false
+                scope.launch {
+                    onDeleteAllData()
+                    HisabAuthManager.signOut(credentialManager)
+                    onSignOutComplete()
+                }
             },
-            dismissButton = { TextButton({ showDeleteConfirm = false }) { Text(s.cancel) } },
+        )
+    }
+}
+
+@Composable
+private fun ExpandableSettingsHeader(
+    title: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    leadingIcon: ImageVector? = null,
+) {
+    val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = HisabMotion.smallStateTween(reduced),
+        label = "settings_chevron_rotation",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onToggle)
+            .padding(vertical = 4.dp)
+            .testTag(testTag),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+            if (leadingIcon != null) {
+                Icon(leadingIcon, contentDescription = null, tint = extra.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            HisabText(title, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+        }
+        Icon(
+            imageVector = Icons.Outlined.KeyboardArrowDown,
+            contentDescription = title,
+            tint = extra.textSecondary,
+            modifier = Modifier
+                .size(22.dp)
+                .rotate(rotation),
         )
     }
 }

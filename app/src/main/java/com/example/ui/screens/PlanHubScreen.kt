@@ -2,11 +2,13 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,9 +24,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -54,10 +58,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.example.core.MoneyMath
 import com.example.data.local.BudgetEntity
 import com.example.data.local.DebtEntity
@@ -68,14 +75,25 @@ import com.example.ui.HisabUiState
 import com.example.ui.components.BrandedEmptyState
 import com.example.ui.components.EmptyStateKind
 import com.example.ui.components.HisabBudgetProgressBar
+import com.example.R
+import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.HisabCard
+import com.example.ui.components.HisabToolBadge
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabLiquidHeartButton
 import com.example.ui.components.HisabPrimaryButton
 import com.example.ui.components.HisabSecondaryButton
 import com.example.ui.components.HisabSegmentedSelector
 import com.example.ui.components.HisabTertiaryButton
 import com.example.ui.components.HisabText
+import com.example.ui.components.DueUrgency
+import com.example.ui.components.HisabDueCalculator
+import com.example.ui.components.HisabSquashIconToggle
+import com.example.ui.components.HisabStaggeredReveal
+import com.example.ui.components.HisabToggleSwitch
+import com.example.ui.components.HoldToConfirmButton
 import com.example.ui.components.MoneyText
+import com.example.ui.components.velocityTilt
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
@@ -103,6 +121,7 @@ fun PlanHubScreen(
     onSaveGoal: (SavingsGoalEntity) -> Unit,
     onAdjustGoal: (SavingsGoalEntity, Long) -> Unit,
     onDeleteGoal: (String) -> Unit,
+    onToggleFavorite: (String) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -120,6 +139,7 @@ fun PlanHubScreen(
     var showDebtDialog by remember { mutableStateOf(false) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var repayTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    var pendingDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     Column(
         modifier = Modifier
@@ -166,8 +186,10 @@ fun PlanHubScreen(
         AnimatedContent(
             targetState = tabIndex,
             transitionSpec = {
-                val dur = if (reduced) 0 else HisabMotion.STANDARD_MS
-                fadeIn(tween(dur)) togetherWith fadeOut(tween(dur / 2))
+                HisabMotion.tabDirectionalTransition(
+                    forward = targetState >= initialState,
+                    reduced = reduced,
+                )
             },
             label = "plan_tab_transition",
             modifier = Modifier.weight(1f),
@@ -186,7 +208,8 @@ fun PlanHubScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
-                            HisabCard {
+                            HisabStaggeredReveal(index = 0) {
+                            HisabCard(glass = true, modifier = Modifier.velocityTilt(maxDegrees = 3.5f)) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -240,33 +263,40 @@ fun PlanHubScreen(
                                         style = MaterialTheme.typography.titleSmall,
                                         color = extra.textPrimary,
                                     )
-                                    Switch(
+                                    HisabToggleSwitch(
                                         checked = state.prefs.zeroBasedBudgeting,
                                         onCheckedChange = onToggleZeroBased,
                                     )
                                 }
-                                if (state.prefs.zeroBasedBudgeting) {
+                                AnimatedVisibility(
+                                    visible = state.prefs.zeroBasedBudgeting,
+                                    enter = HisabMotion.expandableEnter(reduced),
+                                    exit = HisabMotion.expandableExit(reduced),
+                                ) {
                                     val assigned = state.budgets.sumOf { it.assignedMinor.takeIf { v -> v > 0 } ?: it.limitMinor }
                                     val unassigned = state.monthIncomeMinor - assigned
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        HisabText(s.assigned, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                                        MoneyText(
-                                            MoneyMath.formatMoney(assigned, cur, bnDigits, privacyMasked = masked),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = extra.textPrimary,
-                                        )
-                                    }
-                                    Spacer(Modifier.height(4.dp))
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        HisabText(s.unassigned, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                                        MoneyText(
-                                            MoneyMath.formatMoney(unassigned, cur, bnDigits, privacyMasked = masked),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (unassigned < 0) extra.expense else extra.income,
-                                        )
+                                    Column {
+                                        Spacer(Modifier.height(8.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            HisabText(s.assigned, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                                            MoneyText(
+                                                MoneyMath.formatMoney(assigned, cur, bnDigits, privacyMasked = masked),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = extra.textPrimary,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            HisabText(s.unassigned, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                                            MoneyText(
+                                                MoneyMath.formatMoney(unassigned, cur, bnDigits, privacyMasked = masked),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (unassigned < 0) extra.expense else extra.income,
+                                            )
+                                        }
                                     }
                                 }
+                            }
                             }
                         }
 
@@ -300,7 +330,7 @@ fun PlanHubScreen(
                                     "NON_MONTHLY" -> s.nonMonthlyGroup
                                     else -> s.flexibleGroup
                                 }
-                                HisabCard {
+                                HisabCard(modifier = Modifier.animateItem()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -317,7 +347,7 @@ fun PlanHubScreen(
                                         HisabIconActionButton(
                                             icon = Icons.Outlined.DeleteOutline,
                                             contentDescription = s.delete,
-                                            onClick = { onDeleteBudget(b.id) },
+                                            onClick = { pendingDelete = b.name to { onDeleteBudget(b.id) } },
                                             tint = extra.expense,
                                         )
                                     }
@@ -331,12 +361,13 @@ fun PlanHubScreen(
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        HisabText(
+                                        MoneyText(
                                             text = "${s.spent}: ${MoneyMath.formatMoney(spent, cur, bnDigits, privacyMasked = masked)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.textSecondary,
+                                            fontWeight = FontWeight.Normal,
                                         )
-                                        HisabText(
+                                        MoneyText(
                                             text = "${s.remaining}: ${MoneyMath.formatMoney(rem, cur, bnDigits, privacyMasked = masked)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = if (rem < 0) extra.expense else extra.income,
@@ -360,7 +391,8 @@ fun PlanHubScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
-                            HisabCard {
+                            HisabStaggeredReveal(index = 0) {
+                            HisabCard(modifier = Modifier.velocityTilt(maxDegrees = 3.5f)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Column {
                                         HisabText(s.monthlyCost, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
@@ -381,6 +413,7 @@ fun PlanHubScreen(
                                         )
                                     }
                                 }
+                            }
                             }
                         }
                         item {
@@ -407,8 +440,19 @@ fun PlanHubScreen(
                             val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                             items(state.bills, key = { it.id }) { bill ->
                                 val isOverdue = bill.active && bill.nextDueMillis < System.currentTimeMillis()
+                                val billBorder by animateColorAsState(
+                                    targetValue = if (isOverdue) extra.expense.copy(alpha = 0.5f) else Color.Transparent,
+                                    animationSpec = HisabMotion.smallStateTween(reduced),
+                                    label = "bill_border",
+                                )
+                                val billStatus = when {
+                                    isOverdue -> 1
+                                    !bill.active -> 2
+                                    else -> 0
+                                }
                                 HisabCard(
-                                    borderColor = if (isOverdue) extra.expense.copy(alpha = 0.5f) else null,
+                                    modifier = Modifier.animateItem(),
+                                    borderColor = if (isOverdue) billBorder else null,
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -424,39 +468,59 @@ fun PlanHubScreen(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
-                                                if (isOverdue) {
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Surface(
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        color = extra.expenseSoft,
-                                                    ) {
-                                                        HisabText(
-                                                            text = s.overdue,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = extra.expense,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
-                                                    }
-                                                } else if (!bill.active) {
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Surface(
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        color = extra.subtleSurface,
-                                                    ) {
-                                                        HisabText(
-                                                            text = s.paused,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = extra.textSecondary,
-                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                        )
+                                                AnimatedContent(
+                                                    targetState = billStatus,
+                                                    transitionSpec = { HisabMotion.tabCrossfade(reduced) },
+                                                    label = "bill_status_badge",
+                                                ) { status ->
+                                                    when (status) {
+                                                        1 -> Row {
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Surface(
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                color = extra.expenseSoft,
+                                                                border = BorderStroke(1.dp, extra.expense.copy(alpha = 0.28f)),
+                                                            ) {
+                                                                HisabText(
+                                                                    text = s.overdue,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = extra.expense,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        2 -> Row {
+                                                            Spacer(Modifier.width(8.dp))
+                                                            Surface(
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                color = extra.subtleSurface,
+                                                                border = BorderStroke(1.dp, extra.border),
+                                                            ) {
+                                                                HisabText(
+                                                                    text = s.paused,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = extra.textSecondary,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                        else -> Spacer(Modifier.width(0.dp))
                                                     }
                                                 }
                                             }
                                             Spacer(Modifier.height(2.dp))
+                                            val billDelta = HisabDueCalculator.daysFromToday(bill.nextDueMillis)
+                                            val billDueStatus = when {
+                                                !bill.active -> s.paused
+                                                billDelta < 0 -> s.formatOverdueDays(-billDelta, bnDigits)
+                                                billDelta == 0 -> s.dueTodayLabel
+                                                billDelta <= 7 -> s.formatDueInDays(billDelta, bnDigits)
+                                                else -> "${s.dueDate}: ${fmt.format(Date(bill.nextDueMillis))}"
+                                            }
                                             HisabText(
-                                                text = "${bill.schedule} · ${s.dueDate}: ${fmt.format(Date(bill.nextDueMillis))}",
+                                                text = "${bill.schedule} · $billDueStatus",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (isOverdue) extra.expense else extra.textSecondary,
+                                                color = if (isOverdue) extra.expense else if (bill.active && billDelta <= 3) extra.warning else extra.textSecondary,
                                             )
                                         }
                                         MoneyText(
@@ -474,16 +538,19 @@ fun PlanHubScreen(
                                             onClick = { onMarkBillPaid(bill) },
                                             modifier = Modifier.weight(1f),
                                         )
-                                        HisabIconActionButton(
-                                            icon = if (bill.active) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                        HisabSquashIconToggle(
+                                            active = bill.active,
+                                            activeIcon = Icons.Outlined.Pause,
+                                            inactiveIcon = Icons.Outlined.PlayArrow,
                                             contentDescription = s.paused,
-                                            onClick = { onSaveBill(bill.copy(active = !bill.active)) },
-                                            tint = extra.textSecondary,
+                                            onToggle = { onSaveBill(bill.copy(active = !bill.active)) },
+                                            tint = if (bill.active) extra.primary else extra.textSecondary,
+                                            modifier = Modifier.testTag("bill_toggle_${bill.id}"),
                                         )
                                         HisabIconActionButton(
                                             icon = Icons.Outlined.DeleteOutline,
                                             contentDescription = s.delete,
-                                            onClick = { onDeleteBill(bill.id) },
+                                            onClick = { pendingDelete = bill.title to { onDeleteBill(bill.id) } },
                                             tint = extra.expense,
                                         )
                                     }
@@ -508,34 +575,79 @@ fun PlanHubScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                HisabCard(
-                                    modifier = Modifier.weight(1f),
-                                    containerColor = extra.incomeSoft,
-                                    borderColor = extra.income.copy(alpha = 0.25f),
-                                ) {
-                                    HisabText(s.owedToYou, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                                    Spacer(Modifier.height(4.dp))
-                                    MoneyText(
-                                        MoneyMath.formatMoney(lentTotal, cur, bnDigits, privacyMasked = masked),
-                                        color = extra.income,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                            HisabStaggeredReveal(index = 0) {
+                                val debtDueItems = remember(state.bills, state.debts, state.accounts, state.accountBalances) {
+                                    HisabDueCalculator.buildDueItems(state.bills, state.debts, state.accounts, state.accountBalances)
                                 }
-                                HisabCard(
-                                    modifier = Modifier.weight(1f),
-                                    containerColor = extra.expenseSoft,
-                                    borderColor = extra.expense.copy(alpha = 0.25f),
-                                ) {
-                                    HisabText(s.youOwe, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                                    Spacer(Modifier.height(4.dp))
-                                    MoneyText(
-                                        MoneyMath.formatMoney(borrowedTotal, cur, bnDigits, privacyMasked = masked),
-                                        color = extra.expense,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
+                                val overdueCnt = debtDueItems.count { it.urgency == DueUrgency.OVERDUE }
+                                val soonCnt = debtDueItems.count { it.urgency == DueUrgency.TODAY || it.urgency == DueUrgency.SOON }
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        HisabCard(
+                                            modifier = Modifier.weight(1f).velocityTilt(maxDegrees = 3.5f),
+                                            containerColor = extra.incomeSoft,
+                                            borderColor = extra.income.copy(alpha = 0.25f),
+                                        ) {
+                                            HisabText(s.owedToYou, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                                            Spacer(Modifier.height(4.dp))
+                                            MoneyText(
+                                                MoneyMath.formatMoney(lentTotal, cur, bnDigits, privacyMasked = masked),
+                                                color = extra.income,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                        HisabCard(
+                                            modifier = Modifier.weight(1f).velocityTilt(maxDegrees = 3.5f),
+                                            containerColor = extra.expenseSoft,
+                                            borderColor = extra.expense.copy(alpha = 0.25f),
+                                        ) {
+                                            HisabText(s.youOwe, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                                            Spacer(Modifier.height(4.dp))
+                                            MoneyText(
+                                                MoneyMath.formatMoney(borrowedTotal, cur, bnDigits, privacyMasked = masked),
+                                                color = extra.expense,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                    if (overdueCnt > 0 || soonCnt > 0) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            if (overdueCnt > 0) {
+                                                val ovTxt = if (bnDigits) MoneyMath.toBanglaDigits("$overdueCnt") else "$overdueCnt"
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = extra.expenseSoft,
+                                                    border = BorderStroke(1.dp, extra.expense.copy(alpha = 0.35f)),
+                                                ) {
+                                                    HisabText(
+                                                        text = "$ovTxt ${s.overdue}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = extra.expense,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    )
+                                                }
+                                            }
+                                            if (soonCnt > 0) {
+                                                val snTxt = if (bnDigits) MoneyMath.toBanglaDigits("$soonCnt") else "$soonCnt"
+                                                Surface(
+                                                    shape = RoundedCornerShape(10.dp),
+                                                    color = extra.warningSoft,
+                                                    border = BorderStroke(1.dp, extra.warning.copy(alpha = 0.35f)),
+                                                ) {
+                                                    HisabText(
+                                                        text = "$snTxt · ${s.dueSoon7Days}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = extra.warning,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -553,38 +665,66 @@ fun PlanHubScreen(
                                 val outstanding = (-bal).coerceAtLeast(0L)
                                 val avail = (card.creditLimitMinor - outstanding).coerceAtLeast(0L)
                                 val ratio = if (card.creditLimitMinor > 0L) (outstanding.toFloat() / card.creditLimitMinor.toFloat()).coerceIn(0f, 1f) else 0f
-                                HisabCard {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(extra.primarySoft),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Icon(Icons.Outlined.CreditCard, null, tint = extra.primary, modifier = Modifier.size(18.dp))
+                                val animRatio by animateFloatAsState(
+                                    targetValue = ratio,
+                                    animationSpec = HisabMotion.chartTween(reduced),
+                                    label = "card_ratio_${card.id}",
+                                )
+                                val barColor by animateColorAsState(
+                                    targetValue = if (ratio > 0.7f) extra.expense else extra.primary,
+                                    animationSpec = HisabMotion.smallStateTween(reduced),
+                                    label = "card_bar_color",
+                                )
+                                HisabCard(modifier = Modifier.animateItem().velocityTilt(maxDegrees = 4.0f)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                            HisabAccountBadge(
+                                                accountType = "CREDIT_CARD",
+                                                size = 38.dp,
+                                                contentDescription = card.name,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            HisabText(card.name, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
                                         }
-                                        Spacer(Modifier.width(10.dp))
-                                        HisabText(card.name, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+                                        card.dueDay?.let { dd ->
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = extra.warningSoft,
+                                                border = BorderStroke(1.dp, extra.warning.copy(alpha = 0.35f)),
+                                            ) {
+                                                HisabText(
+                                                    text = s.formatCardDueDay(dd, bnDigits),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = extra.warning,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     LinearProgressIndicator(
-                                        progress = { ratio },
+                                        progress = { animRatio },
                                         modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                                        color = if (ratio > 0.7f) extra.expense else extra.primary,
+                                        color = barColor,
                                         trackColor = extra.subtleSurface,
                                     )
                                     Spacer(Modifier.height(8.dp))
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        HisabText(
+                                        MoneyText(
                                             text = "${s.outstanding}: ${MoneyMath.formatMoney(outstanding, card.currency, bnDigits, privacyMasked = masked)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.expense,
+                                            fontWeight = FontWeight.Normal,
                                         )
-                                        HisabText(
+                                        MoneyText(
                                             text = "${s.availableCredit}: ${MoneyMath.formatMoney(avail, card.currency, bnDigits, privacyMasked = masked)}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.income,
+                                            fontWeight = FontWeight.Normal,
                                         )
                                     }
                                 }
@@ -613,21 +753,62 @@ fun PlanHubScreen(
                                 }
                             }
                         } else {
+                            val debtFmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                             items(state.debts, key = { it.id }) { debt ->
                                 val isLent = debt.direction == "LENT"
-                                HisabCard {
+                                val dueDelta = debt.dueDateMillis?.let { HisabDueCalculator.daysFromToday(it) }
+                                val isOverdue = !debt.settled && dueDelta != null && dueDelta < 0
+                                HisabCard(
+                                    modifier = Modifier.animateItem(),
+                                    borderColor = if (isOverdue) extra.expense.copy(alpha = 0.5f) else null,
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Column(Modifier.weight(1f)) {
-                                            HisabText(debt.personName, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                HisabText(debt.personName, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+                                                if (isOverdue) {
+                                                    Spacer(Modifier.width(6.dp))
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = extra.expenseSoft,
+                                                        border = BorderStroke(1.dp, extra.expense.copy(alpha = 0.3f)),
+                                                    ) {
+                                                        HisabText(
+                                                            text = s.overdue,
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = extra.expense,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        )
+                                                    }
+                                                }
+                                            }
                                             HisabText(
                                                 text = "${if (isLent) s.lent else s.borrowed} · ${if (debt.settled) s.settled else "${s.remaining}: ${MoneyMath.formatMoney(debt.remainingMinor, debt.currency, bnDigits, privacyMasked = masked)}"}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (debt.settled) extra.income else extra.textSecondary,
                                             )
+                                            if (!debt.settled && debt.dueDateMillis != null && dueDelta != null) {
+                                                Spacer(Modifier.height(2.dp))
+                                                val dueText = when {
+                                                    dueDelta < 0 -> s.formatOverdueDays(-dueDelta, bnDigits)
+                                                    dueDelta == 0 -> s.dueTodayLabel
+                                                    dueDelta <= 7 -> s.formatDueInDays(dueDelta, bnDigits)
+                                                    else -> "${s.dueDate}: ${debtFmt.format(Date(debt.dueDateMillis))}"
+                                                }
+                                                HisabText(
+                                                    text = dueText,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = when {
+                                                        dueDelta < 0 -> extra.expense
+                                                        dueDelta <= 7 -> extra.warning
+                                                        else -> extra.textSecondary
+                                                    },
+                                                )
+                                            }
                                         }
                                         if (!debt.settled) {
                                             HisabTertiaryButton(
@@ -638,7 +819,7 @@ fun PlanHubScreen(
                                         HisabIconActionButton(
                                             icon = Icons.Outlined.DeleteOutline,
                                             contentDescription = s.delete,
-                                            onClick = { onDeleteDebt(debt.id) },
+                                            onClick = { pendingDelete = debt.personName to { onDeleteDebt(debt.id) } },
                                             tint = extra.expense,
                                         )
                                     }
@@ -681,43 +862,84 @@ fun PlanHubScreen(
                         } else {
                             items(state.goals, key = { it.id }) { goal ->
                                 val ratio = if (goal.targetMinor > 0L) (goal.savedMinor.toFloat() / goal.targetMinor.toFloat()).coerceIn(0f, 1f) else 0f
+                                val animatedRatio by animateFloatAsState(
+                                    targetValue = ratio,
+                                    animationSpec = HisabMotion.chartTween(reduced),
+                                    label = "goal_progress_${goal.id}",
+                                )
                                 val pct = (ratio * 100f).toInt()
-                                HisabCard {
+                                HisabCard(
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .animateContentSize(HisabMotion.intSizeTween(reduced))
+                                        .velocityTilt(maxDegrees = 3.2f),
+                                ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(extra.incomeSoft),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(Icons.Outlined.Savings, null, tint = extra.income, modifier = Modifier.size(20.dp))
-                                            }
+                                            HisabToolBadge(
+                                                iconRes = R.drawable.ic_tool_goals,
+                                                iconTint = extra.income,
+                                                iconBg = extra.incomeSoft,
+                                                size = 40.dp,
+                                                contentDescription = goal.title,
+                                            )
                                             Spacer(Modifier.width(12.dp))
                                             Column {
-                                                HisabText(goal.title, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                                                HisabText(
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    HisabText(goal.title, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+                                                    AnimatedVisibility(
+                                                        visible = goal.completed,
+                                                        enter = HisabMotion.expandableEnter(reduced),
+                                                        exit = HisabMotion.expandableExit(reduced),
+                                                    ) {
+                                                        Row {
+                                                            Spacer(Modifier.width(6.dp))
+                                                            Surface(
+                                                                shape = RoundedCornerShape(6.dp),
+                                                                color = extra.incomeSoft,
+                                                                border = BorderStroke(1.dp, extra.income.copy(alpha = 0.28f)),
+                                                            ) {
+                                                                HisabText(
+                                                                    text = s.completed,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = extra.income,
+                                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                MoneyText(
                                                     text = "${MoneyMath.formatMoney(goal.savedMinor, goal.currency, bnDigits, privacyMasked = masked)} / ${MoneyMath.formatMoney(goal.targetMinor, goal.currency, bnDigits, privacyMasked = masked)} (${if (bnDigits) MoneyMath.toBanglaDigits("$pct") else "$pct"}%)",
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = extra.textSecondary,
+                                                    fontWeight = FontWeight.Normal,
                                                 )
                                             }
                                         }
-                                        HisabIconActionButton(
-                                            icon = Icons.Outlined.DeleteOutline,
-                                            contentDescription = s.delete,
-                                            onClick = { onDeleteGoal(goal.id) },
-                                            tint = extra.expense,
-                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            val isFav = goal.id in state.prefs.favoriteIds
+                                            HisabLiquidHeartButton(
+                                                favorited = isFav,
+                                                contentDescription = if (isFav) s.unfavorite else s.favorite,
+                                                onToggle = { onToggleFavorite(goal.id) },
+                                                modifier = Modifier.testTag("goal_favorite_${goal.id}"),
+                                            )
+                                            HisabIconActionButton(
+                                                icon = Icons.Outlined.DeleteOutline,
+                                                contentDescription = s.delete,
+                                                onClick = { pendingDelete = goal.title to { onDeleteGoal(goal.id) } },
+                                                tint = extra.expense,
+                                            )
+                                        }
                                     }
                                     Spacer(Modifier.height(10.dp))
                                     LinearProgressIndicator(
-                                        progress = { ratio },
+                                        progress = { animatedRatio },
                                         modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                                         color = extra.income,
                                         trackColor = extra.subtleSurface,
@@ -751,18 +973,20 @@ fun PlanHubScreen(
         var groupType by remember { mutableStateOf("FLEXIBLE") }
         AlertDialog(
             onDismissRequest = { showBudgetDialog = false },
-            containerColor = extra.surface,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
             title = { HisabText(s.addBudget, style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(s.description) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(limitText, { limitText = it }, label = { Text(s.budgetLimit) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(name, { name = it }, label = { HisabText(s.description, style = MaterialTheme.typography.labelMedium) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(limitText, { limitText = it }, label = { HisabText(s.budgetLimit, style = MaterialTheme.typography.labelMedium) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("FIXED" to s.fixedGroup, "FLEXIBLE" to s.flexibleGroup, "NON_MONTHLY" to s.nonMonthlyGroup).forEach { (k, l) ->
                             FilterChip(
                                 selected = groupType == k,
                                 onClick = { groupType = k },
-                                label = { Text(l) },
+                                label = { HisabText(l, style = MaterialTheme.typography.labelMedium) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -771,14 +995,14 @@ fun PlanHubScreen(
                         FilterChip(
                             selected = catId == null,
                             onClick = { catId = null },
-                            label = { Text(s.all) },
+                            label = { HisabText(s.all, style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                         state.categories.filter { it.kind == "EXPENSE" }.take(6).forEach { c ->
                             FilterChip(
                                 selected = catId == c.id,
                                 onClick = { catId = c.id },
-                                label = { Text(if (isBn) c.nameBn else c.nameEn) },
+                                label = { HisabText(if (isBn) c.nameBn else c.nameEn, style = MaterialTheme.typography.labelMedium) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -791,9 +1015,9 @@ fun PlanHubScreen(
                     if (name.isBlank() || minor <= 0L) return@TextButton
                     onSaveBudget(BudgetEntity("b_${UUID.randomUUID().toString().take(8)}", name.trim(), catId, "MONTHLY", minor, minor, groupType))
                     showBudgetDialog = false
-                }) { Text(s.save) }
+                }) { HisabText(s.save, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
-            dismissButton = { TextButton({ showBudgetDialog = false }) { Text(s.cancel) } },
+            dismissButton = { TextButton({ showBudgetDialog = false }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
         )
     }
 
@@ -801,20 +1025,34 @@ fun PlanHubScreen(
         var title by remember { mutableStateOf("") }
         var amountText by remember { mutableStateOf("") }
         var schedule by remember { mutableStateOf("MONTHLY") }
+        var dueOffsetDays by remember { mutableIntStateOf(7) }
         AlertDialog(
             onDismissRequest = { showBillDialog = false },
-            containerColor = extra.surface,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
             title = { HisabText(s.addBill, style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text(s.description) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(amountText, { amountText = it }, label = { Text(s.amount) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(title, { title = it }, label = { HisabText(s.description, style = MaterialTheme.typography.labelMedium) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(amountText, { amountText = it }, label = { HisabText(s.amount, style = MaterialTheme.typography.labelMedium) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("WEEKLY", "MONTHLY", "YEARLY").forEach { sch ->
                             FilterChip(
                                 selected = schedule == sch,
                                 onClick = { schedule = sch },
-                                label = { Text(sch) },
+                                label = { HisabText(sch, style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+                    HisabText(s.dueDate, style = MaterialTheme.typography.labelMedium, color = extra.textSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to s.todayOption, 7 to s.in7DaysOption, 14 to s.in14DaysOption, 30 to s.in30DaysOption).forEach { (days, lbl) ->
+                            FilterChip(
+                                selected = dueOffsetDays == days,
+                                onClick = { dueOffsetDays = days },
+                                label = { HisabText(lbl, style = MaterialTheme.typography.labelMedium) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -826,11 +1064,12 @@ fun PlanHubScreen(
                     val minor = MoneyMath.parseToMinorUnits(amountText) ?: return@TextButton
                     val accId = state.accounts.firstOrNull()?.id ?: return@TextButton
                     if (title.isBlank() || minor <= 0L) return@TextButton
-                    onSaveBill(RecurringBillEntity("bill_${UUID.randomUUID().toString().take(8)}", title.trim(), minor, cur, accId, "cat_bills", schedule, "EXPENSE", System.currentTimeMillis() + 7L * 86400000))
+                    val dueMs = System.currentTimeMillis() + dueOffsetDays.toLong() * 86_400_000L
+                    onSaveBill(RecurringBillEntity("bill_${UUID.randomUUID().toString().take(8)}", title.trim(), minor, cur, accId, "cat_bills", schedule, "EXPENSE", dueMs))
                     showBillDialog = false
-                }) { Text(s.save) }
+                }) { HisabText(s.save, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
-            dismissButton = { TextButton({ showBillDialog = false }) { Text(s.cancel) } },
+            dismissButton = { TextButton({ showBillDialog = false }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
         )
     }
 
@@ -838,9 +1077,12 @@ fun PlanHubScreen(
         var person by remember { mutableStateOf("") }
         var amountText by remember { mutableStateOf("") }
         var dir by remember { mutableStateOf("LENT") }
+        var dueDaysChoice by remember { mutableStateOf<Int?>(7) }
         AlertDialog(
             onDismissRequest = { showDebtDialog = false },
-            containerColor = extra.surface,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
             title = { HisabText(s.addDebt, style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -848,29 +1090,47 @@ fun PlanHubScreen(
                         FilterChip(
                             selected = dir == "LENT",
                             onClick = { dir = "LENT" },
-                            label = { Text(s.lent) },
+                            label = { HisabText(s.lent, style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                         FilterChip(
                             selected = dir == "BORROWED",
                             onClick = { dir = "BORROWED" },
-                            label = { Text(s.borrowed) },
+                            label = { HisabText(s.borrowed, style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
-                    OutlinedTextField(person, { person = it }, label = { Text(s.personName) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(amountText, { amountText = it }, label = { Text(s.amount) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(person, { person = it }, label = { HisabText(s.personName, style = MaterialTheme.typography.labelMedium) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(amountText, { amountText = it }, label = { HisabText(s.amount, style = MaterialTheme.typography.labelMedium) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                    HisabText(s.dueDate, style = MaterialTheme.typography.labelMedium, color = extra.textSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf<Pair<Int?, String>>(
+                            null to s.noDueDate,
+                            0 to s.todayOption,
+                            7 to s.in7DaysOption,
+                            14 to s.in14DaysOption,
+                            30 to s.in30DaysOption,
+                        ).forEach { (days, lbl) ->
+                            FilterChip(
+                                selected = dueDaysChoice == days,
+                                onClick = { dueDaysChoice = days },
+                                label = { HisabText(lbl, style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     val minor = MoneyMath.parseToMinorUnits(amountText) ?: return@TextButton
                     if (person.isBlank() || minor <= 0L) return@TextButton
-                    onSaveDebt(DebtEntity("debt_${UUID.randomUUID().toString().take(8)}", person.trim(), dir, minor, minor, cur))
+                    val dueMs = dueDaysChoice?.let { System.currentTimeMillis() + it.toLong() * 86_400_000L }
+                    onSaveDebt(DebtEntity("debt_${UUID.randomUUID().toString().take(8)}", person.trim(), dir, minor, minor, cur, dueDateMillis = dueMs))
                     showDebtDialog = false
-                }) { Text(s.save) }
+                }) { HisabText(s.save, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
-            dismissButton = { TextButton({ showDebtDialog = false }) { Text(s.cancel) } },
+            dismissButton = { TextButton({ showDebtDialog = false }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
         )
     }
 
@@ -878,18 +1138,20 @@ fun PlanHubScreen(
         var repayText by remember { mutableStateOf(MoneyMath.minorToDecimalString(debt.remainingMinor)) }
         AlertDialog(
             onDismissRequest = { repayTarget = null },
-            containerColor = extra.surface,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
             title = { HisabText(s.recordRepayment, style = MaterialTheme.typography.titleLarge) },
-            text = { OutlinedTextField(repayText, { repayText = it }, label = { Text(s.amount) }, singleLine = true, modifier = Modifier.fillMaxWidth()) },
+            text = { OutlinedTextField(repayText, { repayText = it }, label = { HisabText(s.amount, style = MaterialTheme.typography.labelMedium) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth()) },
             confirmButton = {
                 TextButton(onClick = {
                     val minor = MoneyMath.parseToMinorUnits(repayText) ?: return@TextButton
                     val accId = state.accounts.firstOrNull()?.id ?: return@TextButton
                     onRepayDebt(debt, minor, accId)
                     repayTarget = null
-                }) { Text(s.confirm) }
+                }) { HisabText(s.confirm, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
-            dismissButton = { TextButton({ repayTarget = null }) { Text(s.cancel) } },
+            dismissButton = { TextButton({ repayTarget = null }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
         )
     }
 
@@ -898,12 +1160,14 @@ fun PlanHubScreen(
         var targetText by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showGoalDialog = false },
-            containerColor = extra.surface,
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
             title = { HisabText(s.addGoal, style = MaterialTheme.typography.titleLarge) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text(s.description) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(targetText, { targetText = it }, label = { Text(s.targetAmount) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(title, { title = it }, label = { HisabText(s.description, style = MaterialTheme.typography.labelMedium) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(targetText, { targetText = it }, label = { HisabText(s.targetAmount, style = MaterialTheme.typography.labelMedium) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
@@ -912,9 +1176,39 @@ fun PlanHubScreen(
                     if (title.isBlank() || minor <= 0L) return@TextButton
                     onSaveGoal(SavingsGoalEntity("goal_${UUID.randomUUID().toString().take(8)}", title.trim(), minor, 0L, cur))
                     showGoalDialog = false
-                }) { Text(s.save) }
+                }) { HisabText(s.save, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
-            dismissButton = { TextButton({ showGoalDialog = false }) { Text(s.cancel) } },
+            dismissButton = { TextButton({ showGoalDialog = false }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
+        )
+    }
+
+    pendingDelete?.let { (label, action) ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
+            title = { HisabText(label, style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column {
+                    HisabText(s.holdToConfirmHint, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    HoldToConfirmButton(
+                        text = s.holdToDelete,
+                        onConfirmed = {
+                            action()
+                            pendingDelete = null
+                        },
+                        testTag = "plan_hold_delete_confirm",
+                    )
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) {
+                    HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary)
+                }
+            },
         )
     }
 }

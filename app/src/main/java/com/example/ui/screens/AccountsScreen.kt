@@ -1,8 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,15 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,23 +35,45 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.window.DialogProperties
 import com.example.core.MoneyMath
 import com.example.data.local.AccountEntity
 import com.example.ui.HisabUiState
 import com.example.ui.components.BrandedEmptyState
 import com.example.ui.components.EmptyStateKind
+import com.example.ui.components.HisabAccountsSkeleton
 import com.example.ui.components.HisabCard
+import com.example.ui.components.HisabHeroGlassCard
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabOriginMenu
+import com.example.ui.components.HisabOriginMenuItem
 import com.example.ui.components.HisabPrimaryButton
+import com.example.ui.components.HisabSkeletonHandoff
+import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabText
+import com.example.ui.components.HoldToConfirmButton
 import com.example.ui.components.MoneyText
+import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.accountIconFor
+import com.example.ui.components.velocityTilt
+import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
-import java.util.UUID
+import com.example.ui.theme.LocalReducedMotion
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -68,13 +86,21 @@ fun AccountsScreen(
 
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
     val masked = state.prefs.privacyMode
+    val context = LocalContext.current
     var showAddDialog by remember { mutableStateOf(false) }
+    var openMenuAccountId by remember { mutableStateOf<String?>(null) }
+    var archiveTarget by remember { mutableStateOf<AccountEntity?>(null) }
 
     val activeAccounts = remember(state.accounts) { state.accounts.filter { !it.archived } }
 
+    HisabSkeletonHandoff(
+        isLoading = !state.ready,
+        skeleton = { HisabAccountsSkeleton() },
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -111,46 +137,65 @@ fun AccountsScreen(
             }
         }
 
-        // Total Liquid Balance Summary
+        // Total Liquid Balance Hero Glass Card
         item {
-            HisabCard(elevated = true) {
+            HisabStaggeredReveal(index = 0) {
+            HisabHeroGlassCard(
+                modifier = Modifier.velocityTilt(),
+            ) {
                 HisabText(
                     text = s.liquidBalance,
                     style = MaterialTheme.typography.labelMedium,
-                    color = extra.textSecondary,
+                    color = Color.White.copy(alpha = 0.78f),
                 )
                 Spacer(Modifier.height(6.dp))
                 MoneyText(
                     text = MoneyMath.formatMoney(state.liquidBalanceMinor, cur, bnDigits, privacyMasked = masked),
                     style = MaterialTheme.typography.displayMedium,
-                    color = extra.textPrimary,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold,
                 )
                 if (state.creditCardDebtMinor > 0L) {
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        HisabText(s.creditCards, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HisabText(s.creditCards, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.8f))
                         MoneyText(
                             text = MoneyMath.formatMoney(-state.creditCardDebtMinor, cur, bnDigits, privacyMasked = masked),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.expense,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color(0xFFFCA5A5),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             }
+            }
         }
 
         item {
+            HisabStaggeredReveal(index = 1) {
             HisabPrimaryButton(
                 text = s.addAccount,
                 icon = Icons.Outlined.Add,
                 onClick = { showAddDialog = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("add_account_button"),
             )
+            }
         }
 
         if (activeAccounts.isEmpty()) {
             item {
+                HisabStaggeredReveal(index = 2) {
                 HisabCard {
                     BrandedEmptyState(
                         title = s.noAccountsTitle,
@@ -160,14 +205,16 @@ fun AccountsScreen(
                         onCtaClick = { showAddDialog = true },
                     )
                 }
+                }
             }
         } else {
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = extra.surface,
-                    border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
-                    modifier = Modifier.fillMaxWidth(),
+                HisabStaggeredReveal(index = 2) {
+                HisabCard(
+                    contentPadding = 0.dp,
+                    modifier = Modifier
+                        .animateItem()
+                        .animateContentSize(HisabMotion.intSizeTween(reduced)),
                 ) {
                     Column {
                         activeAccounts.forEachIndexed { idx, acc ->
@@ -187,20 +234,11 @@ fun AccountsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(extra.primarySoft),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            accountIconFor(acc.accountType),
-                                            contentDescription = acc.name,
-                                            tint = extra.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
+                                    HisabAccountBadge(
+                                        accountType = acc.accountType,
+                                        size = 44.dp,
+                                        contentDescription = acc.name,
+                                    )
                                     Spacer(Modifier.width(12.dp))
                                     Column {
                                         HisabText(
@@ -215,60 +253,94 @@ fun AccountsScreen(
                                         )
                                     }
                                 }
-                                MoneyText(
-                                    text = MoneyMath.formatMoney(bal, acc.currency, bnDigits, privacyMasked = masked),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (isCard && bal < 0L) extra.expense else extra.textPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    MoneyText(
+                                        text = MoneyMath.formatMoney(bal, acc.currency, bnDigits, privacyMasked = masked),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (isCard && bal < 0L) extra.expense else extra.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Box {
+                                        HisabIconActionButton(
+                                            icon = Icons.Outlined.MoreVert,
+                                            contentDescription = s.moreOptions,
+                                            onClick = { openMenuAccountId = acc.id },
+                                            tint = extra.textSecondary,
+                                            modifier = Modifier.testTag("account_menu_${acc.id}"),
+                                        )
+                                        HisabOriginMenu(
+                                            expanded = openMenuAccountId == acc.id,
+                                            onDismissRequest = { openMenuAccountId = null },
+                                            items = listOf(
+                                                HisabOriginMenuItem(
+                                                    label = "${acc.name}: ${MoneyMath.formatMoney(bal, acc.currency, bnDigits, privacyMasked = false)}",
+                                                    icon = Icons.Outlined.ContentCopy,
+                                                    onClick = {
+                                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                        cm?.setPrimaryClip(
+                                                            ClipData.newPlainText(
+                                                                acc.name,
+                                                                MoneyMath.formatMoney(bal, acc.currency, useBanglaDigits = false, privacyMasked = false),
+                                                            ),
+                                                        )
+                                                    },
+                                                ),
+                                                HisabOriginMenuItem(
+                                                    label = s.delete,
+                                                    icon = Icons.Outlined.Archive,
+                                                    isDestructive = true,
+                                                    onClick = { archiveTarget = acc },
+                                                ),
+                                            ),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                }
             }
         }
     }
+    }
 
     if (showAddDialog) {
-        var name by remember { mutableStateOf("") }
-        var type by remember { mutableStateOf("BANK") }
-        var openBal by remember { mutableStateOf("0") }
-        var limitText by remember { mutableStateOf("0") }
+        AddAccountDialog(
+            strings = s,
+            defaultCurrency = cur,
+            onDismiss = { showAddDialog = false },
+            onSaveAccount = onSaveAccount,
+        )
+    }
+
+    archiveTarget?.let { target ->
         AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            containerColor = extra.surface,
-            title = { HisabText(s.addAccount, style = MaterialTheme.typography.titleLarge) },
+            onDismissRequest = { archiveTarget = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.fillMaxWidth(0.92f).widthIn(max = 460.dp),
+            containerColor = extra.elevated,
+            title = { HisabText(target.name, style = MaterialTheme.typography.titleLarge) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(s.accountName) }, singleLine = true)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("CASH", "BKASH", "NAGAD", "ROCKET", "BANK", "SAVINGS", "CREDIT_CARD").forEach { t ->
-                            FilterChip(type == t, { type = t }, { Text(t) })
-                        }
-                    }
-                    OutlinedTextField(openBal, { openBal = it }, label = { Text(s.openingBalance) }, singleLine = true)
-                    if (type == "CREDIT_CARD") {
-                        OutlinedTextField(limitText, { limitText = it }, label = { Text(s.creditLimit) }, singleLine = true)
-                    }
+                Column {
+                    HisabText(s.holdToConfirmHint, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    Spacer(Modifier.height(14.dp))
+                    HoldToConfirmButton(
+                        text = s.holdToDelete,
+                        onConfirmed = {
+                            onSaveAccount(target.copy(archived = true))
+                            archiveTarget = null
+                        },
+                        testTag = "account_archive_hold_confirm",
+                    )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = {
-                    if (name.isBlank()) return@TextButton
-                    onSaveAccount(
-                        AccountEntity(
-                            id = "acc_${UUID.randomUUID().toString().take(8)}",
-                            name = name.trim(),
-                            accountType = type,
-                            currency = state.prefs.defaultCurrency,
-                            openingBalanceMinor = MoneyMath.parseToMinorUnits(openBal) ?: 0L,
-                            creditLimitMinor = MoneyMath.parseToMinorUnits(limitText) ?: 0L,
-                        )
-                    )
-                    showAddDialog = false
-                }) { Text(s.save) }
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { archiveTarget = null }) {
+                    HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary)
+                }
             },
-            dismissButton = { TextButton({ showAddDialog = false }) { Text(s.cancel) } },
         )
     }
 }

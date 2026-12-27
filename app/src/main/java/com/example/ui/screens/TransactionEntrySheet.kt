@@ -9,7 +9,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +61,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,8 +76,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.example.core.ExpressionEvaluator
 import com.example.core.MoneyMath
 import com.example.core.SupportedCurrency
@@ -79,13 +88,16 @@ import com.example.data.local.TransactionEntity
 import com.example.i18n.AppLanguage
 import com.example.ui.HisabUiState
 import com.example.ui.components.CategoryIconBadge
+import com.example.ui.components.HisabButtonState
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabIconActionButton
 import com.example.ui.components.HisabPrimaryButton
+import com.example.ui.components.HisabProgressButton
 import com.example.ui.components.HisabSecondaryButton
 import com.example.ui.components.HisabSegmentedSelector
 import com.example.ui.components.HisabText
 import com.example.ui.components.MoneyText
+import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.accountIconFor
 import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.HisabMotion
@@ -172,8 +184,18 @@ fun TransactionEntrySheet(
     var voiceInput by remember { mutableStateOf("") }
     var draftParsedNotice by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    var errorShakePulse by remember { mutableIntStateOf(0) }
     var isSaving by remember { mutableStateOf(false) }
     var justSaved by remember { mutableStateOf(false) }
+
+    val amountShakeOffset = remember { Animatable(0f) }
+    LaunchedEffect(errorShakePulse) {
+        if (errorShakePulse > 0 && !reduced) {
+            listOf(-12f, 12f, -8f, 8f, -4f, 0f).forEach { target ->
+                amountShakeOffset.animateTo(target, tween(40))
+            }
+        }
+    }
 
     val evaluatedMinor = remember(expr) { ExpressionEvaluator.evaluateToMinor(expr) }
 
@@ -211,13 +233,14 @@ fun TransactionEntrySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = extra.background,
+        containerColor = if (extra.isDark) extra.elevated else extra.background,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             // Scrollable form body
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
+                    .animateContentSize(HisabMotion.intSizeTween(reduced))
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = HisabSpacing.screenHorizontal)
                     .padding(bottom = 16.dp),
@@ -371,6 +394,7 @@ fun TransactionEntrySheet(
                     elevated = false,
                     borderColor = accentBorder,
                     contentPadding = 16.dp,
+                    modifier = Modifier.offset { IntOffset(amountShakeOffset.value.roundToInt(), 0) },
                 ) {
                     OutlinedTextField(
                         value = expr,
@@ -461,7 +485,7 @@ fun TransactionEntrySheet(
                                         interactionSource = keyInteraction,
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (isOp) extra.primarySoft else extra.surface,
-                                        border = BorderStroke(1.dp, extra.border),
+                                        border = BorderStroke(1.dp, if (isOp) extra.secondary.copy(alpha = 0.35f) else extra.glassBorder),
                                         modifier = Modifier
                                             .weight(1f)
                                             .height(48.dp)
@@ -503,8 +527,8 @@ fun TransactionEntrySheet(
                                         val catColor = Color(cat.colorHex)
                                         val (catInteraction, catPressScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
                                         val catSelectScale by animateFloatAsState(
-                                            targetValue = if (selected && !reduced) 1.03f else 1f,
-                                            animationSpec = HisabMotion.fastTween(reduced),
+                                            targetValue = if (selected && !reduced) 1.04f else 1f,
+                                            animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
                                             label = "cat_sel_scale",
                                         )
                                         val catBg by animateColorAsState(
@@ -568,7 +592,7 @@ fun TransactionEntrySheet(
                                 selected = selected,
                                 onClick = { accountId = acc.id },
                                 leadingIcon = {
-                                    Icon(accountIconFor(acc.accountType), null, modifier = Modifier.size(16.dp))
+                                    HisabAccountBadge(accountType = acc.accountType, size = 20.dp, contentDescription = null)
                                 },
                                 label = { HisabText(acc.name, style = MaterialTheme.typography.labelMedium) },
                             )
@@ -589,7 +613,7 @@ fun TransactionEntrySheet(
                                     selected = toAccountId == acc.id,
                                     onClick = { toAccountId = acc.id },
                                     leadingIcon = {
-                                        Icon(accountIconFor(acc.accountType), null, modifier = Modifier.size(16.dp))
+                                        HisabAccountBadge(accountType = acc.accountType, size = 20.dp, contentDescription = null)
                                     },
                                     label = { HisabText(acc.name, style = MaterialTheme.typography.labelMedium) },
                                 )
@@ -681,14 +705,14 @@ fun TransactionEntrySheet(
 
             // Pinned Sticky Bottom Action Bar (ALWAYS above navigation bar & IME)
             Surface(
-                color = extra.surface,
+                color = extra.glassSurface,
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
                 Column {
-                    HorizontalDivider(color = extra.border.copy(alpha = 0.8f))
+                    HorizontalDivider(color = extra.glassBorder)
                     AnimatedVisibility(
                         visible = errorMsg != null,
                         enter = HisabMotion.expandableEnter(reduced),
@@ -723,7 +747,14 @@ fun TransactionEntrySheet(
                         )
                         AnimatedContent(
                             targetState = justSaved,
-                            transitionSpec = { HisabMotion.tabCrossfade(reduced) },
+                            transitionSpec = {
+                                if (reduced) {
+                                    HisabMotion.tabCrossfade(reduced = true)
+                                } else {
+                                    HisabMotion.popConfirmEnter(reduced = false) togetherWith
+                                        fadeOut(HisabMotion.fastTween(reduced = false))
+                                }
+                            },
                             modifier = Modifier.weight(1.3f),
                             label = "tx_save_confirm",
                         ) { saved ->
@@ -759,19 +790,21 @@ fun TransactionEntrySheet(
                                     }
                                 }
                             } else {
-                                HisabPrimaryButton(
+                                HisabProgressButton(
                                     text = s.save,
-                                    loading = isSaving,
+                                    state = if (isSaving) HisabButtonState.LOADING else HisabButtonState.IDLE,
+                                    loadingText = s.savingLabel,
                                     onClick = {
-                                        if (isSaving || justSaved) return@HisabPrimaryButton
+                                        if (isSaving || justSaved) return@HisabProgressButton
                                         val minor = evaluatedMinor
                                         if (minor == null || minor <= 0L) {
                                             errorMsg = s.invalidAmount
-                                            return@HisabPrimaryButton
+                                            errorShakePulse++
+                                            return@HisabProgressButton
                                         }
                                         if (accountId.isBlank()) {
                                             errorMsg = s.selectAccount
-                                            return@HisabPrimaryButton
+                                            return@HisabProgressButton
                                         }
                                         isSaving = true
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -805,9 +838,8 @@ fun TransactionEntrySheet(
                                         justSaved = true
                                         onSave(tx)
                                     },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("save_tx_button"),
+                                    testTag = "save_tx_button",
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
                             }
                         }

@@ -1,6 +1,7 @@
 package com.example.data.local
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "accounts")
@@ -30,7 +31,14 @@ data class CategoryEntity(
     val archived: Boolean = false,
 )
 
-@Entity(tableName = "transactions")
+@Entity(
+    tableName = "transactions",
+    indices = [
+        Index(value = ["txTimestampMillis"]),
+        Index(value = ["accountId"]),
+        Index(value = ["categoryId"]),
+    ],
+)
 data class TransactionEntity(
     @PrimaryKey val id: String,
     val txType: String, // EXPENSE, INCOME, TRANSFER, REFUND, ADJUSTMENT, DEBT_RECEIVED, DEBT_REPAYMENT, CREDIT_CARD_PAYMENT
@@ -55,7 +63,10 @@ data class TransactionEntity(
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "budgets")
+@Entity(
+    tableName = "budgets",
+    indices = [Index(value = ["categoryId"])],
+)
 data class BudgetEntity(
     @PrimaryKey val id: String,
     val name: String,
@@ -83,7 +94,10 @@ data class DebtEntity(
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "recurring_bills")
+@Entity(
+    tableName = "recurring_bills",
+    indices = [Index(value = ["nextDueMillis"])],
+)
 data class RecurringBillEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -111,7 +125,10 @@ data class SavingsGoalEntity(
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
 
-@Entity(tableName = "journal_entries")
+@Entity(
+    tableName = "journal_entries",
+    indices = [Index(value = ["entryDateMillis"])],
+)
 data class JournalEntryEntity(
     @PrimaryKey val id: String,
     val title: String,

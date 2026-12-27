@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -75,6 +76,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -101,16 +103,22 @@ import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.MoreHubScreen
 import com.example.ui.screens.PlanHubScreen
+import com.example.ui.screens.RewardsCenterScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SharedSplitterScreen
+import com.example.ui.screens.ThemeStudioScreen
 import com.example.ui.screens.TransactionEntrySheet
 import com.example.ui.security.PinLockScreen
 import com.example.ui.splash.BrandedSplashScreen
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabTheme
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.ui.components.HisabIconPack
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ThemeMode
+import com.example.ui.theme.ThemeTransitionOverlay
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -134,6 +142,8 @@ private enum class MoreSubRoute {
     JOURNAL,
     ACCOUNTS,
     SPLITTER,
+    THEMES,
+    REWARDS,
     SETTINGS,
 }
 
@@ -244,6 +254,8 @@ private fun HisabRoot(
     HisabTheme(
         themeMode = state.prefs.themeMode,
         accentPreset = state.prefs.accentPreset,
+        themeId = state.prefs.appliedThemeId,
+        fontId = state.prefs.selectedFontId,
         isBangla = state.prefs.language == AppLanguage.BN,
         userReducedMotion = state.prefs.reducedMotion,
     ) {
@@ -256,9 +268,10 @@ private fun HisabRoot(
             else -> RootStage.MAIN
         }
 
+        Box(modifier = Modifier.fillMaxSize()) {
         AnimatedContent(
             targetState = rootStage,
-            transitionSpec = { HisabMotion.tabCrossfade(reduced) },
+            transitionSpec = { HisabMotion.rootStageTransition(reduced) },
             label = "root_stage_transition",
         ) { stage ->
             when (stage) {
@@ -269,18 +282,9 @@ private fun HisabRoot(
                     )
                 }
                 RootStage.LOADING -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background)
-                            .statusBarsPadding()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        HisabSkeletonCard()
-                        HisabSkeletonCard()
-                        HisabSkeletonCard()
-                    }
+                    com.example.ui.components.HisabHomeSkeleton(
+                        modifier = Modifier.statusBarsPadding(),
+                    )
                 }
                 RootStage.ONBOARDING -> {
                     OnboardingScreen(
@@ -332,6 +336,7 @@ private fun HisabRoot(
                                     currentTab = currentTab,
                                     tabLabels = tabLabels,
                                     addContentDescription = s.newTransaction,
+                                    sheetOpen = showTxSheet,
                                     onSelectTab = {
                                         currentTab = it
                                         moreSubRoute = MoreSubRoute.NONE
@@ -351,6 +356,11 @@ private fun HisabRoot(
                                 val (railFabInteraction, railFabScale) = rememberPressScale(
                                     targetScale = HisabMotion.PRESS_SCALE_FAB,
                                 )
+                                val railFabRot by animateFloatAsState(
+                                    targetValue = if (showTxSheet && !reduced) 45f else 0f,
+                                    animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+                                    label = "rail_fab_rot",
+                                )
                                 FloatingActionButton(
                                     onClick = {
                                         editingTx = null
@@ -367,7 +377,11 @@ private fun HisabRoot(
                                         .scale(railFabScale)
                                         .testTag("fab_quick_add"),
                                 ) {
-                                    Icon(Icons.Outlined.Add, contentDescription = s.newTransaction)
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_nav_add),
+                                        contentDescription = s.newTransaction,
+                                        modifier = Modifier.size(24.dp).rotate(railFabRot),
+                                    )
                                 }
                             }
                         },
@@ -378,8 +392,9 @@ private fun HisabRoot(
                                 .padding(innerPadding),
                         ) {
                             if (useRail && !isSubRoute) {
+                                val extra = LocalHisabExtraColors.current
                                 NavigationRail(
-                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    containerColor = extra.glassSurface,
                                     modifier = Modifier.statusBarsPadding(),
                                 ) {
                                     Spacer(Modifier.height(12.dp))
@@ -393,8 +408,9 @@ private fun HisabRoot(
                                             },
                                             icon = {
                                                 Icon(
-                                                    if (selected) tab.iconSelected else tab.iconUnselected,
+                                                    painter = painterResource(HisabIconPack.navDrawable(tab.route, selected)),
                                                     contentDescription = tabLabels[tab],
+                                                    modifier = Modifier.size(22.dp),
                                                 )
                                             },
                                             label = { HisabText(tabLabels[tab].orEmpty(), style = MaterialTheme.typography.labelSmall) },
@@ -424,6 +440,12 @@ private fun HisabRoot(
                                                         (slideOutHorizontally(HisabMotion.exitTween(HisabMotion.FAST_MS, reduced = false)) { it / 8 } +
                                                             fadeOut(HisabMotion.exitTween(HisabMotion.FAST_MS, reduced = false)))
                                                 }
+                                                targetState is HisabTab && initialState is HisabTab -> {
+                                                    HisabMotion.tabDirectionalTransition(
+                                                        forward = (targetState as HisabTab).ordinal >= (initialState as HisabTab).ordinal,
+                                                        reduced = false,
+                                                    )
+                                                }
                                                 else -> HisabMotion.tabCrossfade(reduced = false)
                                             }
                                         }
@@ -440,6 +462,7 @@ private fun HisabRoot(
                                             onAccentChange = vm::setAccentPreset,
                                             onBanglaDigitsChange = vm::setBanglaDigits,
                                             onPrivacyModeChange = vm::setPrivacyMode,
+                                            onReducedMotionChange = vm::setReducedMotion,
                                             onBiometricLockChange = vm::setBiometricLock,
                                             onSetPin = vm::setPinLock,
                                             onRemovePin = vm::removePinLock,
@@ -450,6 +473,33 @@ private fun HisabRoot(
                                             onDeleteAllData = vm::deleteAccountDataAndReset,
                                             onImportCsv = vm::importCsv,
                                             onExportJsonBackup = vm::exportJsonBackup,
+                                            onOpenThemes = { moreSubRoute = MoreSubRoute.THEMES },
+                                            onOpenRewards = { moreSubRoute = MoreSubRoute.REWARDS },
+                                        )
+                                        MoreSubRoute.THEMES -> ThemeStudioScreen(
+                                            state = state,
+                                            onBack = { moreSubRoute = MoreSubRoute.NONE },
+                                            onThemeModeChange = vm::setThemeMode,
+                                            onApplyTheme = vm::applyTheme,
+                                            onApplyFont = vm::applyFont,
+                                            onResetAppearance = vm::resetAppearance,
+                                            onRefreshAd = vm::refreshRewardedAd,
+                                            onRequestRewardUnlock = { act, type, itemId, label ->
+                                                vm.requestRewardUnlock(act, type, itemId, label)
+                                            },
+                                        )
+                                        MoreSubRoute.REWARDS -> RewardsCenterScreen(
+                                            state = state,
+                                            onBack = { moreSubRoute = MoreSubRoute.NONE },
+                                            onRefreshAd = vm::refreshRewardedAd,
+                                            onUnlockTheme = { id, label ->
+                                                vm.requestRewardUnlock(context as? android.app.Activity, com.example.monetization.RewardItemType.THEME, id.key, label)
+                                            },
+                                            onApplyTheme = vm::applyTheme,
+                                            onUnlockFont = { id, label ->
+                                                vm.requestRewardUnlock(context as? android.app.Activity, com.example.monetization.RewardItemType.FONT, id.key, label)
+                                            },
+                                            onApplyFont = vm::applyFont,
                                         )
                                         MoreSubRoute.SPLITTER -> SharedSplitterScreen(
                                             state = state,
@@ -476,12 +526,14 @@ private fun HisabRoot(
                                             onSaveGoal = vm::saveGoal,
                                             onAdjustGoal = vm::adjustGoal,
                                             onDeleteGoal = vm::deleteGoal,
+                                            onToggleFavorite = vm::toggleFavoriteId,
                                         )
                                         MoreSubRoute.JOURNAL -> JournalScreen(
                                             state = state,
                                             onBack = { moreSubRoute = MoreSubRoute.NONE },
                                             onSaveEntry = vm::saveJournal,
                                             onDeleteEntry = vm::deleteJournal,
+                                            onToggleFavorite = vm::toggleFavoriteId,
                                         )
                                         HisabTab.HOME -> HomeDashboardScreen(
                                             state = state,
@@ -503,10 +555,22 @@ private fun HisabRoot(
                                                 currentTab = HisabTab.MORE
                                                 moreSubRoute = MoreSubRoute.PLAN
                                             },
+                                            onOpenDues = {
+                                                planInitialTab = 2
+                                                currentTab = HisabTab.MORE
+                                                moreSubRoute = MoreSubRoute.PLAN
+                                            },
+                                            onOpenBills = {
+                                                planInitialTab = 1
+                                                currentTab = HisabTab.MORE
+                                                moreSubRoute = MoreSubRoute.PLAN
+                                            },
+                                            onMarkBillPaid = vm::markBillPaid,
                                             onOpenAccounts = {
                                                 currentTab = HisabTab.MORE
                                                 moreSubRoute = MoreSubRoute.ACCOUNTS
                                             },
+                                            onRetrySync = vm::triggerCloudSync,
                                             onEditTransaction = { tx ->
                                                 editingTx = tx
                                                 quickVoice = false
@@ -561,6 +625,8 @@ private fun HisabRoot(
                                             },
                                             onOpenSharedSplitter = { moreSubRoute = MoreSubRoute.SPLITTER },
                                             onOpenSettings = { moreSubRoute = MoreSubRoute.SETTINGS },
+                                            onOpenThemes = { moreSubRoute = MoreSubRoute.THEMES },
+                                            onOpenRewards = { moreSubRoute = MoreSubRoute.REWARDS },
                                         )
                                     }
                                 }
@@ -593,6 +659,11 @@ private fun HisabRoot(
                 }
             }
         }
+        ThemeTransitionOverlay(
+            themeId = state.prefs.appliedThemeId,
+            triggerNonce = state.themeSwitchNonce,
+        )
+        }
     }
 }
 
@@ -607,20 +678,22 @@ internal fun HisabBottomBar(
     currentTab: HisabTab,
     tabLabels: Map<HisabTab, String>,
     addContentDescription: String,
+    sheetOpen: Boolean = false,
     onSelectTab: (HisabTab) -> Unit,
     onAddClick: () -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding(),
-        color = extra.surface,
+        color = extra.glassSurface,
         tonalElevation = 0.dp,
     ) {
         Column {
-            HorizontalDivider(color = extra.border.copy(alpha = 0.8f), thickness = 1.dp)
+            HorizontalDivider(color = extra.glassBorder, thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -651,13 +724,18 @@ internal fun HisabBottomBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     val (fabInteraction, fabScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_FAB)
+                    val fabIconRot by animateFloatAsState(
+                        targetValue = if (sheetOpen && !reduced) 45f else 0f,
+                        animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+                        label = "bottom_fab_rot",
+                    )
                     Surface(
                         onClick = onAddClick,
                         interactionSource = fabInteraction,
                         shape = CircleShape,
-                        color = extra.primary,
-                        shadowElevation = 4.dp,
-                        border = BorderStroke(2.dp, extra.surface),
+                        color = extra.brandPrimary,
+                        shadowElevation = 6.dp,
+                        border = BorderStroke(1.5.dp, extra.glassBorder),
                         modifier = Modifier
                             .size(50.dp)
                             .scale(fabScale)
@@ -665,10 +743,12 @@ internal fun HisabBottomBar(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Outlined.Add,
+                                painter = painterResource(R.drawable.ic_nav_add),
                                 contentDescription = addContentDescription,
                                 tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(26.dp),
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .rotate(fabIconRot),
                             )
                         }
                     }
@@ -705,9 +785,14 @@ private fun BottomBarItem(
     val reduced = LocalReducedMotion.current
     val (interaction, pressScale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
     val selectScale by animateFloatAsState(
-        targetValue = if (selected && !reduced) 1.05f else 1f,
-        animationSpec = HisabMotion.fastTween(reduced),
+        targetValue = if (selected && !reduced) 1.08f else 1f,
+        animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
         label = "nav_scale",
+    )
+    val pillWidth by animateDpAsState(
+        targetValue = if (selected) 48.dp else 28.dp,
+        animationSpec = HisabMotion.stateSpringOrSnap(reduced),
+        label = "nav_pill_w",
     )
     val pillBg by animateColorAsState(
         targetValue = if (selected) extra.primarySoft else Color.Transparent,
@@ -718,6 +803,12 @@ private fun BottomBarItem(
         targetValue = if (selected) extra.primary else extra.textSecondary,
         animationSpec = HisabMotion.smallStateTween(reduced),
         label = "nav_tint",
+    )
+
+    val pillBorder by animateColorAsState(
+        targetValue = if (selected) extra.secondary.copy(alpha = 0.35f) else Color.Transparent,
+        animationSpec = HisabMotion.smallStateTween(reduced),
+        label = "nav_pill_border",
     )
 
     Column(
@@ -731,21 +822,23 @@ private fun BottomBarItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
+        Surface(
             modifier = Modifier
-                .width(46.dp)
+                .width(pillWidth)
                 .height(28.dp)
-                .scale(selectScale)
-                .clip(RoundedCornerShape(14.dp))
-                .background(pillBg),
-            contentAlignment = Alignment.Center,
+                .scale(selectScale),
+            shape = RoundedCornerShape(14.dp),
+            color = pillBg,
+            border = if (selected) BorderStroke(1.dp, pillBorder) else null,
         ) {
-            Icon(
-                imageVector = if (selected) tab.iconSelected else tab.iconUnselected,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(21.dp),
-            )
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    painter = painterResource(HisabIconPack.navDrawable(tab.route, selected)),
+                    contentDescription = label,
+                    tint = tint,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
         }
         Spacer(Modifier.height(3.dp))
         HisabText(

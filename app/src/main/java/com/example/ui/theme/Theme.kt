@@ -12,7 +12,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,7 +51,7 @@ enum class ThemeMode(val key: String) {
 }
 
 /**
- * Consistent 8dp-grid spacing & elevation tokens for Hisab-হিসাব.
+ * Consistent 8dp-grid spacing & geometry tokens for Hisab-হিসাব.
  */
 object HisabSpacing {
     val xxs = 4.dp
@@ -57,42 +63,64 @@ object HisabSpacing {
     val xxl = 32.dp
     val screenHorizontal = 20.dp
     val sectionGap = 20.dp
+    val cardRadius = 20.dp
+    val heroRadius = 24.dp
+    val controlRadius = 14.dp
 }
 
 /**
- * Centralized fintech motion design system for Hisab-হিসাব.
- * Calibrated durations, natural easing curves, and restrained springs.
+ * Centralized fintech motion design system (Variance 7/10 · Motion 7/10 · Density 7/10).
+ * Calibrated durations, natural deceleration curves, restrained springs, and full Reduced Motion support.
  */
 object HisabMotion {
-    // Core duration tiers
-    const val FAST_MS = 130
-    const val SMALL_STATE_MS = 180
-    const val NAV_MS = 210
-    const val ENTRANCE_MS = 300
-    const val SHEET_MS = 320
-    const val CHART_MS = 600
+    // Core duration tiers (snappy fintech feel at upper edge of approved bands)
+    const val FAST_MS = 160
+    const val SMALL_STATE_MS = 200
+    const val NAV_MS = 240
+    const val ENTRANCE_MS = 350
+    const val SHEET_MS = 350
+    const val CHART_MS = 680
+    const val NUMBER_TICK_MS = 280
+    const val TOGGLE_SQUASH_MS = 200
+    const val PILL_GLIDE_MS = 260
+    const val MENU_MS = 230
+    const val SKELETON_HANDOFF_MS = 280
+    const val HEART_BURST_MS = 460
+    const val HOLD_CONFIRM_MS = 1100
+    const val STAGGER_STEP_MS = 60
+    const val MAX_STAGGER_ITEMS = 6
 
     // Compatibility aliases
     const val MICRO_MS = FAST_MS
     const val STANDARD_MS = NAV_MS
     const val EMPHASIZED_MS = ENTRANCE_MS
 
-    // Subtle press scale factors (natural tactile response without bounce)
-    const val PRESS_SCALE_BUTTON = 0.97f
-    const val PRESS_SCALE_CARD = 0.985f
-    const val PRESS_SCALE_FAB = 0.92f
+    // Crisp tactile press scale factors (responsive without cartoonish bounce)
+    const val PRESS_SCALE_BUTTON = 0.955f
+    const val PRESS_SCALE_CARD = 0.972f
+    const val PRESS_SCALE_FAB = 0.89f
+    const val TILT_MAX_DEGREES = 6.0f
 
-    // Easing curves
+    // Calibrated Bezier easing curves
     val EnterEasing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1.0f)
     val ExitEasing = CubicBezierEasing(0.3f, 0.0f, 0.8f, 0.15f)
     val StandardEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
     val ChartEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
 
     // Restrained spring specs
-    val SubtleSpring: SpringSpec<Float> = spring(dampingRatio = 0.85f, stiffness = 450f)
-    val StateSpring: SpringSpec<Float> = spring(dampingRatio = 0.88f, stiffness = 360f)
+    val SubtleSpring: SpringSpec<Float> = spring(dampingRatio = 0.80f, stiffness = 420f)
+    val StateSpring: SpringSpec<Float> = spring(dampingRatio = 0.82f, stiffness = 340f)
+    val InteractiveSpring: SpringSpec<Float> = spring(dampingRatio = 0.76f, stiffness = 380f)
+    val BouncySpring: SpringSpec<Float> = spring(dampingRatio = 0.60f, stiffness = 380f)
+    val PillSpring: SpringSpec<Float> = spring(dampingRatio = 0.74f, stiffness = 380f)
+    val SquashSpring: SpringSpec<Float> = spring(dampingRatio = 0.54f, stiffness = 420f)
+    val TiltSpring: SpringSpec<Float> = spring(dampingRatio = 0.72f, stiffness = 240f)
+    val SheetSpring: SpringSpec<Float> = spring(dampingRatio = 0.84f, stiffness = 320f)
 
     fun duration(ms: Int, reduced: Boolean): Int = if (reduced) 0 else ms
+
+    fun staggerDelayMs(index: Int, reduced: Boolean): Int =
+        if (reduced) 0 else index.coerceIn(0, MAX_STAGGER_ITEMS) * STAGGER_STEP_MS
 
     fun <T> fastTween(reduced: Boolean): TweenSpec<T> =
         tween(durationMillis = duration(FAST_MS, reduced), easing = StandardEasing)
@@ -100,11 +128,14 @@ object HisabMotion {
     fun <T> smallStateTween(reduced: Boolean): TweenSpec<T> =
         tween(durationMillis = duration(SMALL_STATE_MS, reduced), easing = StandardEasing)
 
+    fun <T> pillTween(reduced: Boolean): TweenSpec<T> =
+        tween(durationMillis = duration(PILL_GLIDE_MS, reduced), easing = StandardEasing)
+
     fun <T> navTween(reduced: Boolean): TweenSpec<T> =
         tween(durationMillis = duration(NAV_MS, reduced), easing = StandardEasing)
 
-    fun <T> enterTween(ms: Int = ENTRANCE_MS, reduced: Boolean): TweenSpec<T> =
-        tween(durationMillis = duration(ms, reduced), easing = EnterEasing)
+    fun <T> enterTween(ms: Int = ENTRANCE_MS, reduced: Boolean, delayMs: Int = 0): TweenSpec<T> =
+        tween(durationMillis = duration(ms, reduced), delayMillis = if (reduced) 0 else delayMs, easing = EnterEasing)
 
     fun <T> exitTween(ms: Int = FAST_MS, reduced: Boolean): TweenSpec<T> =
         tween(durationMillis = duration(ms, reduced), easing = ExitEasing)
@@ -122,6 +153,47 @@ object HisabMotion {
         else fadeOut(exitTween(FAST_MS, reduced = false)) +
             shrinkVertically(tween(durationMillis = FAST_MS, easing = ExitEasing)) { 0 }
 
+    fun heroEntrance(reduced: Boolean): EnterTransition =
+        if (reduced) EnterTransition.None
+        else fadeIn(enterTween(ENTRANCE_MS, reduced = false)) +
+            scaleIn(initialScale = 0.97f, animationSpec = enterTween(ENTRANCE_MS, reduced = false)) +
+            slideInVertically(enterTween(ENTRANCE_MS, reduced = false)) { it / 12 }
+
+    fun sheetEnter(reduced: Boolean): EnterTransition =
+        if (reduced) EnterTransition.None
+        else fadeIn(enterTween(SHEET_MS, reduced = false)) +
+            slideInVertically(enterTween(SHEET_MS, reduced = false)) { it / 6 }
+
+    fun sheetExit(reduced: Boolean): ExitTransition =
+        if (reduced) ExitTransition.None
+        else fadeOut(exitTween(SMALL_STATE_MS, reduced = false)) +
+            slideOutVertically(exitTween(SMALL_STATE_MS, reduced = false)) { it / 8 }
+
+    fun originMenuEnter(origin: androidx.compose.ui.graphics.TransformOrigin, reduced: Boolean): EnterTransition =
+        if (reduced) EnterTransition.None
+        else fadeIn(tween(MENU_MS, easing = EnterEasing)) +
+            scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = origin,
+                animationSpec = tween(MENU_MS, easing = EnterEasing),
+            )
+
+    fun originMenuExit(origin: androidx.compose.ui.graphics.TransformOrigin, reduced: Boolean): ExitTransition =
+        if (reduced) ExitTransition.None
+        else fadeOut(tween(FAST_MS, easing = ExitEasing)) +
+            scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = origin,
+                animationSpec = tween(FAST_MS, easing = ExitEasing),
+            )
+
+    fun skeletonHandoffTransition(reduced: Boolean): ContentTransform {
+        val dur = duration(SKELETON_HANDOFF_MS, reduced)
+        val exitDur = duration(FAST_MS, reduced)
+        return fadeIn(tween(dur, easing = EnterEasing)) togetherWith
+            fadeOut(tween(exitDur, easing = ExitEasing))
+    }
+
     fun tabCrossfade(reduced: Boolean): ContentTransform {
         val enterDur = duration(NAV_MS, reduced)
         val exitDur = duration(FAST_MS, reduced)
@@ -129,8 +201,50 @@ object HisabMotion {
             fadeOut(tween(exitDur, easing = ExitEasing))
     }
 
+    fun tabDirectionalTransition(forward: Boolean, reduced: Boolean): ContentTransform {
+        if (reduced) {
+            return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+        }
+        val sign = if (forward) 1 else -1
+        return (fadeIn(enterTween(NAV_MS, reduced = false)) +
+            slideInHorizontally(enterTween(NAV_MS, reduced = false)) { width -> sign * (width / 7) }) togetherWith
+            (fadeOut(exitTween(FAST_MS, reduced = false)) +
+                slideOutHorizontally(exitTween(FAST_MS, reduced = false)) { width -> -sign * (width / 9) })
+    }
+
+    fun rootStageTransition(reduced: Boolean): ContentTransform {
+        if (reduced) {
+            return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+        }
+        return (fadeIn(enterTween(ENTRANCE_MS, reduced = false)) +
+            scaleIn(initialScale = 0.96f, animationSpec = enterTween(ENTRANCE_MS, reduced = false))) togetherWith
+            (fadeOut(exitTween(SMALL_STATE_MS, reduced = false)) +
+                scaleOut(targetScale = 1.02f, animationSpec = exitTween(SMALL_STATE_MS, reduced = false)))
+    }
+
+    fun popConfirmEnter(reduced: Boolean): EnterTransition =
+        if (reduced) EnterTransition.None
+        else fadeIn(fastTween(reduced = false)) +
+            scaleIn(initialScale = 0.84f, animationSpec = BouncySpring)
+
+    fun numberTickTransition(reduced: Boolean): ContentTransform {
+        if (reduced) {
+            return fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+        }
+        return (fadeIn(tween(NUMBER_TICK_MS, easing = EnterEasing)) +
+            slideInVertically(tween(NUMBER_TICK_MS, easing = EnterEasing)) { it / 4 }) togetherWith
+            (fadeOut(tween(FAST_MS, easing = ExitEasing)) +
+                slideOutVertically(tween(FAST_MS, easing = ExitEasing)) { -it / 5 })
+    }
+
     fun <T> stateSpringOrSnap(reduced: Boolean): SpringSpec<T> =
-        if (reduced) spring(stiffness = 10_000f) else spring(dampingRatio = 0.88f, stiffness = 360f)
+        if (reduced) spring(stiffness = 10_000f) else spring(dampingRatio = 0.86f, stiffness = 360f)
+
+    fun <T> pillSpringOrSnap(reduced: Boolean): SpringSpec<T> =
+        if (reduced) spring(stiffness = 10_000f) else spring(dampingRatio = 0.82f, stiffness = 420f)
+
+    fun bouncySpringOrSnap(reduced: Boolean): SpringSpec<Float> =
+        if (reduced) spring(stiffness = 10_000f) else BouncySpring
 
     fun intSizeTween(reduced: Boolean): TweenSpec<IntSize> =
         tween(durationMillis = duration(SMALL_STATE_MS, reduced), easing = StandardEasing)
@@ -142,8 +256,13 @@ data class HisabExtraColors(
     val surface: Color,
     val elevated: Color,
     val subtleSurface: Color,
+    val glassSurface: Color,
+    val glassElevated: Color,
+    val brandPrimary: Color,
     val primary: Color,
+    val secondary: Color,
     val primarySoft: Color,
+    val accent: Color,
     val income: Color,
     val incomeSoft: Color,
     val expense: Color,
@@ -152,70 +271,142 @@ data class HisabExtraColors(
     val transferSoft: Color,
     val warning: Color,
     val warningSoft: Color,
+    val info: Color,
+    val infoSoft: Color,
+    val destructive: Color,
     val textPrimary: Color,
     val textSecondary: Color,
     val border: Color,
+    val glassBorder: Color,
+    val heroStart: Color,
+    val heroMid: Color,
+    val heroEnd: Color,
     val isDark: Boolean,
 )
 
 private fun buildDarkExtra(accent: AccentPreset): HisabExtraColors {
-    val primary = when (accent) {
-        AccentPreset.ELECTRIC, AccentPreset.INDIGO -> DarkPrimary
-        AccentPreset.CYAN_TEAL -> TealAccentDark
-        AccentPreset.EMERALD -> EmeraldAccentDark
+    val (brandPrimary, interactivePrimary, secondary, primarySoft, heroStart) = when (accent) {
+        AccentPreset.ELECTRIC, AccentPreset.INDIGO -> Quint(
+            DarkPrimary,
+            DarkInteractive,
+            DarkSecondary,
+            DarkPrimarySoft,
+            DarkHeroStart,
+        )
+        AccentPreset.CYAN_TEAL -> Quint(
+            TealBrandDark,
+            TealAccentDark,
+            TealAccentDark,
+            Color(0x2E22D3EE),
+            Color(0xFF0E4A64),
+        )
+        AccentPreset.EMERALD -> Quint(
+            EmeraldBrandDark,
+            EmeraldAccentDark,
+            EmeraldAccentDark,
+            Color(0x2E10B981),
+            Color(0xFF064E3B),
+        )
     }
     return HisabExtraColors(
         background = DarkBackground,
         surface = DarkSurface,
         elevated = DarkElevated,
         subtleSurface = DarkSubtleSurface,
-        primary = primary,
-        primarySoft = DarkPrimarySoft,
+        glassSurface = DarkGlassSurface,
+        glassElevated = DarkGlassElevated,
+        brandPrimary = brandPrimary,
+        primary = interactivePrimary,
+        secondary = secondary,
+        primarySoft = primarySoft,
+        accent = DarkAccent,
         income = DarkIncome,
         incomeSoft = DarkIncomeSoft,
         expense = DarkExpense,
         expenseSoft = DarkExpenseSoft,
-        transfer = TealAccentDark,
-        transferSoft = Color(0xFF132D3F),
+        transfer = DarkTransfer,
+        transferSoft = DarkTransferSoft,
         warning = DarkWarning,
         warningSoft = DarkWarningSoft,
+        info = DarkInfo,
+        infoSoft = DarkInfoSoft,
+        destructive = DarkDestructive,
         textPrimary = DarkTextPrimary,
         textSecondary = DarkTextSecondary,
         border = DarkBorder,
+        glassBorder = DarkGlassBorder,
+        heroStart = heroStart,
+        heroMid = DarkHeroMid,
+        heroEnd = DarkHeroEnd,
         isDark = true,
     )
 }
 
 private fun buildLightExtra(accent: AccentPreset): HisabExtraColors {
-    val primary = when (accent) {
-        AccentPreset.ELECTRIC, AccentPreset.INDIGO -> LightPrimary
-        AccentPreset.CYAN_TEAL -> TealAccentLight
-        AccentPreset.EMERALD -> EmeraldAccentLight
+    val (brandPrimary, interactivePrimary, secondary, primarySoft, heroStart) = when (accent) {
+        AccentPreset.ELECTRIC, AccentPreset.INDIGO -> Quint(
+            LightPrimary,
+            LightInteractive,
+            LightSecondary,
+            LightPrimarySoft,
+            LightHeroStart,
+        )
+        AccentPreset.CYAN_TEAL -> Quint(
+            TealAccentLight,
+            TealAccentLight,
+            Color(0xFF0891B2),
+            Color(0xFFCFFAFE),
+            Color(0xFF0E7490),
+        )
+        AccentPreset.EMERALD -> Quint(
+            EmeraldAccentLight,
+            EmeraldAccentLight,
+            Color(0xFF059669),
+            Color(0xFFD1FAE5),
+            Color(0xFF065F46),
+        )
     }
     return HisabExtraColors(
         background = LightBackground,
         surface = LightSurface,
         elevated = LightElevated,
         subtleSurface = LightSubtleSurface,
-        primary = primary,
-        primarySoft = LightPrimarySoft,
+        glassSurface = LightGlassSurface,
+        glassElevated = LightGlassElevated,
+        brandPrimary = brandPrimary,
+        primary = interactivePrimary,
+        secondary = secondary,
+        primarySoft = primarySoft,
+        accent = LightAccent,
         income = LightIncome,
         incomeSoft = LightIncomeSoft,
         expense = LightExpense,
         expenseSoft = LightExpenseSoft,
-        transfer = TealAccentLight,
-        transferSoft = Color(0xFFE3F5FA),
+        transfer = LightTransfer,
+        transferSoft = LightTransferSoft,
         warning = LightWarning,
         warningSoft = LightWarningSoft,
+        info = LightInfo,
+        infoSoft = LightInfoSoft,
+        destructive = LightDestructive,
         textPrimary = LightTextPrimary,
         textSecondary = LightTextSecondary,
         border = LightBorder,
+        glassBorder = LightGlassBorder,
+        heroStart = heroStart,
+        heroMid = LightHeroMid,
+        heroEnd = LightHeroEnd,
         isDark = false,
     )
 }
 
+private data class Quint<A, B, C, D, E>(val a: A, val b: B, val c: C, val d: D, val e: E)
+
 val LocalHisabExtraColors = staticCompositionLocalOf { buildDarkExtra(AccentPreset.ELECTRIC) }
 val LocalReducedMotion = staticCompositionLocalOf { false }
+val LocalHisabThemeId = staticCompositionLocalOf { HisabThemeId.HISAB_DEFAULT }
+val LocalHisabThemeSpec = staticCompositionLocalOf { HisabThemeCatalog.defaultThemeSpec }
+val LocalHisabFontPair = staticCompositionLocalOf { HisabFontLibrary.defaultPair }
 
 private val HisabShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
@@ -228,53 +419,53 @@ private val HisabShapes = Shapes(
 private fun buildDarkFintechScheme(accent: AccentPreset): ColorScheme {
     val extra = buildDarkExtra(accent)
     return darkColorScheme(
-        primary = extra.primary,
-        onPrimary = Color(0xFF0A0F24),
+        primary = extra.brandPrimary,
+        onPrimary = Color.White,
         primaryContainer = extra.primarySoft,
         onPrimaryContainer = DarkTextPrimary,
-        secondary = extra.transfer,
-        onSecondary = DarkBackground,
+        secondary = extra.secondary,
+        onSecondary = Color.White,
         secondaryContainer = extra.transferSoft,
         onSecondaryContainer = DarkTextPrimary,
-        tertiary = extra.income,
-        onTertiary = DarkBackground,
+        tertiary = extra.accent,
+        onTertiary = Color.White,
         tertiaryContainer = extra.incomeSoft,
-        onTertiaryContainer = Color(0xFFD5F9ED),
+        onTertiaryContainer = Color(0xFFD1FAE5),
         background = extra.background,
         onBackground = extra.textPrimary,
         surface = extra.surface,
         onSurface = extra.textPrimary,
         surfaceVariant = extra.elevated,
         onSurfaceVariant = extra.textSecondary,
-        surfaceContainerLowest = Color(0xFF080C18),
-        surfaceContainerLow = extra.surface,
+        surfaceContainerLowest = Color(0xFF0A101F),
+        surfaceContainerLow = extra.subtleSurface,
         surfaceContainer = extra.surface,
         surfaceContainerHigh = extra.elevated,
-        surfaceContainerHighest = Color(0xFF233250),
+        surfaceContainerHighest = Color(0xFF28354E),
         outline = extra.border,
-        outlineVariant = extra.border.copy(alpha = 0.6f),
-        error = extra.expense,
-        onError = Color(0xFF2E0B0A),
+        outlineVariant = extra.glassBorder,
+        error = extra.destructive,
+        onError = Color.White,
         errorContainer = extra.expenseSoft,
-        onErrorContainer = Color(0xFFFFDAD6),
+        onErrorContainer = Color(0xFFFEE2E2),
     )
 }
 
 private fun buildLightFintechScheme(accent: AccentPreset): ColorScheme {
     val extra = buildLightExtra(accent)
     return lightColorScheme(
-        primary = extra.primary,
+        primary = extra.brandPrimary,
         onPrimary = Color.White,
         primaryContainer = extra.primarySoft,
         onPrimaryContainer = LightTextPrimary,
-        secondary = extra.transfer,
+        secondary = extra.secondary,
         onSecondary = Color.White,
         secondaryContainer = extra.transferSoft,
         onSecondaryContainer = LightTextPrimary,
-        tertiary = extra.income,
+        tertiary = extra.accent,
         onTertiary = Color.White,
         tertiaryContainer = extra.incomeSoft,
-        onTertiaryContainer = Color(0xFF0A3A2B),
+        onTertiaryContainer = Color(0xFF064E3B),
         background = extra.background,
         onBackground = extra.textPrimary,
         surface = extra.surface,
@@ -282,16 +473,16 @@ private fun buildLightFintechScheme(accent: AccentPreset): ColorScheme {
         surfaceVariant = extra.subtleSurface,
         onSurfaceVariant = extra.textSecondary,
         surfaceContainerLowest = Color.White,
-        surfaceContainerLow = Color(0xFFF9FAFD),
+        surfaceContainerLow = Color(0xFFF8FAFC),
         surfaceContainer = extra.surface,
         surfaceContainerHigh = extra.subtleSurface,
-        surfaceContainerHighest = Color(0xFFE7EAF2),
+        surfaceContainerHighest = Color(0xFFE2E8F0),
         outline = extra.border,
-        outlineVariant = extra.border,
-        error = extra.expense,
+        outlineVariant = extra.glassBorder,
+        error = extra.destructive,
         onError = Color.White,
         errorContainer = extra.expenseSoft,
-        onErrorContainer = Color(0xFF4F130F),
+        onErrorContainer = Color(0xFF7F1D1D),
     )
 }
 
@@ -299,6 +490,8 @@ private fun buildLightFintechScheme(accent: AccentPreset): ColorScheme {
 fun HisabTheme(
     themeMode: ThemeMode = ThemeMode.DARK,
     accentPreset: AccentPreset = AccentPreset.ELECTRIC,
+    themeId: HisabThemeId = HisabThemeId.HISAB_DEFAULT,
+    fontId: HisabFontId = HisabFontId.DEFAULT_CLASSIC,
     isBangla: Boolean = false,
     userReducedMotion: Boolean = false,
     content: @Composable () -> Unit,
@@ -316,18 +509,42 @@ fun HisabTheme(
     }
     val reducedMotion = systemReducedMotion || userReducedMotion
 
-    val colorScheme = if (useDark) buildDarkFintechScheme(accentPreset) else buildLightFintechScheme(accentPreset)
-    val extraColors = if (useDark) buildDarkExtra(accentPreset) else buildLightExtra(accentPreset)
-    val typography = buildHisabTypography(isBangla = isBangla)
+    val themeSpec = remember(themeId) { HisabThemeCatalog.specFor(themeId) }
+    val fontPair = remember(fontId) { HisabFontLibrary.pairFor(fontId) }
+
+    val (colorScheme, extraColors) = remember(themeId, useDark, accentPreset) {
+        if (themeId == HisabThemeId.HISAB_DEFAULT && accentPreset != AccentPreset.ELECTRIC && accentPreset != AccentPreset.INDIGO) {
+            val s = if (useDark) buildDarkFintechScheme(accentPreset) else buildLightFintechScheme(accentPreset)
+            val e = if (useDark) buildDarkExtra(accentPreset) else buildLightExtra(accentPreset)
+            s to e
+        } else {
+            themeSpec.colorSchemeFor(useDark) to themeSpec.extraFor(useDark)
+        }
+    }
+    val typography = remember(isBangla, fontPair) {
+        buildHisabTypography(isBangla = isBangla, fontPair = fontPair)
+    }
+    val shapes = remember(themeSpec.cardRadius) {
+        Shapes(
+            extraSmall = RoundedCornerShape(8.dp),
+            small = RoundedCornerShape(12.dp),
+            medium = RoundedCornerShape((themeSpec.cardRadius - 4.dp).coerceAtLeast(12.dp)),
+            large = RoundedCornerShape(themeSpec.cardRadius),
+            extraLarge = RoundedCornerShape(themeSpec.cardRadius + 4.dp),
+        )
+    }
 
     CompositionLocalProvider(
         LocalHisabExtraColors provides extraColors,
         LocalReducedMotion provides reducedMotion,
+        LocalHisabThemeId provides themeId,
+        LocalHisabThemeSpec provides themeSpec,
+        LocalHisabFontPair provides fontPair,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,
-            shapes = HisabShapes,
+            shapes = shapes,
             content = content,
         )
     }

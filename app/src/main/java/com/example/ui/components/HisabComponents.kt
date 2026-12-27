@@ -2,6 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -9,11 +12,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -32,74 +34,73 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.AccountBalance
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.CardGiftcard
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.outlined.DirectionsBus
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.FamilyRestroom
 import androidx.compose.material.icons.outlined.Handshake
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Laptop
-import androidx.compose.material.icons.outlined.LocalHospital
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.PhoneAndroid
-import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.ShoppingBag
-import androidx.compose.material.icons.outlined.ShoppingBasket
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Wallet
 import androidx.compose.material.icons.outlined.WarningAmber
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.core.MoneyMath
-import com.example.data.local.CategoryEntity
-import com.example.data.local.TransactionEntity
+import kotlinx.coroutines.delay
+import com.example.i18n.HisabStrings
 import com.example.ui.theme.HisabMotion
+import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabFontPair
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.hisabMixedScriptString
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 enum class EmptyStateKind {
     NO_TRANSACTIONS,
@@ -114,6 +115,16 @@ enum class EmptyStateKind {
     SYNC_ERROR,
 }
 
+enum class MetricTone {
+    INCOME,
+    EXPENSE,
+    TRANSFER,
+    WARNING,
+    INFO,
+    SUCCESS,
+    NEUTRAL,
+}
+
 @Composable
 fun HisabText(
     text: String,
@@ -125,7 +136,15 @@ fun HisabText(
     overflow: TextOverflow = TextOverflow.Clip,
     textAlign: TextAlign? = null,
 ) {
-    val annotated = remember(text) { hisabMixedScriptString(text) }
+    val fontPair = LocalHisabFontPair.current
+    val annotated = remember(text, fontPair) {
+        hisabMixedScriptString(
+            text = text,
+            banglaFamily = fontPair.banglaFamily,
+            latinFamily = fontPair.latinFamily,
+            fallbackFamily = fontPair.fallbackFamily,
+        )
+    }
     Text(
         text = annotated,
         modifier = modifier,
@@ -154,27 +173,176 @@ fun rememberPressScale(
 }
 
 /**
- * Editorial grouped surface — clean contrast without heavy outlines everywhere.
+ * Sequentially reveals cards and dashboard sections with crisp vertical glide + fade,
+ * instantly snapping to final state when Reduced Motion is active.
+ */
+@Composable
+fun HisabStaggeredReveal(
+    index: Int,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    val progress = remember { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reduced) {
+        if (reduced) {
+            progress.snapTo(1f)
+        } else if (progress.value < 1f) {
+            val staggerDelay = HisabMotion.staggerDelayMs(index, reduced = false)
+            if (staggerDelay > 0) delay(staggerDelay.toLong())
+            progress.animateTo(1f, HisabMotion.enterTween(HisabMotion.ENTRANCE_MS, reduced = false))
+        }
+    }
+    val densityOffsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
+    Box(
+        modifier = modifier.graphicsLayer {
+            val p = progress.value
+            alpha = p
+            translationY = (1f - p) * densityOffsetPx
+            val s = 0.965f + (0.035f * p)
+            scaleX = s
+            scaleY = s
+        },
+    ) {
+        content()
+    }
+}
+
+/**
+ * Selective Glassmorphic Hero Panel — reserved exclusively for primary balance & signature headers.
+ * Renders a layered cobalt-to-OLED-navy surface with softly drifting radial sheen and 1dp luminous border.
+ */
+@Composable
+fun HisabHeroGlassCard(
+    modifier: Modifier = Modifier,
+    contentPadding: Dp = 20.dp,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
+    val shape = RoundedCornerShape(HisabSpacing.heroRadius)
+    val heroBrush = remember(extra.heroStart, extra.heroMid, extra.heroEnd) {
+        Brush.linearGradient(
+            colors = listOf(extra.heroStart, extra.heroMid, extra.heroEnd),
+        )
+    }
+    val glowPrimary = extra.secondary.copy(alpha = 0.28f)
+    val glowAccent = extra.accent.copy(alpha = 0.18f)
+    val glowPhase = if (reduced) {
+        0.5f
+    } else {
+        val inf = rememberInfiniteTransition(label = "hero_ambient_glow")
+        val phase by inf.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "hero_glow_phase",
+        )
+        phase
+    }
+    val (interaction, scale) = rememberPressScale(
+        enabled = onClick != null,
+        targetScale = HisabMotion.PRESS_SCALE_CARD,
+    )
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(shape)
+            .background(heroBrush)
+            .drawBehind {
+                val primaryCenter = Offset(
+                    x = size.width * (0.82f + 0.08f * glowPhase),
+                    y = size.height * (0.10f + 0.10f * glowPhase),
+                )
+                val accentCenter = Offset(
+                    x = size.width * (0.18f - 0.08f * glowPhase),
+                    y = size.height * (0.94f - 0.08f * glowPhase),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowPrimary, Color.Transparent),
+                        center = primaryCenter,
+                        radius = size.width * 0.65f,
+                    ),
+                    radius = size.width * 0.65f,
+                    center = primaryCenter,
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(glowAccent, Color.Transparent),
+                        center = accentCenter,
+                        radius = size.width * 0.50f,
+                    ),
+                    radius = size.width * 0.50f,
+                    center = accentCenter,
+                )
+            }
+            .border(1.dp, extra.glassBorder, shape)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = interaction,
+                        indication = LocalIndication.current,
+                        onClick = onClick,
+                    )
+                } else Modifier
+            ),
+    ) {
+        Column(
+            modifier = Modifier.padding(contentPadding),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Layered fintech card with crisp hairline borders and optional selective glass frosting.
  */
 @Composable
 fun HisabCard(
     modifier: Modifier = Modifier,
     elevated: Boolean = false,
+    glass: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: Dp = 18.dp,
     containerColor: Color? = null,
     borderColor: Color? = null,
-    showBorder: Boolean = false,
+    showBorder: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
-    val bg = containerColor ?: if (elevated) extra.elevated else extra.surface
+    val bg = containerColor ?: when {
+        glass && elevated -> extra.glassElevated
+        glass -> extra.glassSurface
+        elevated -> extra.elevated
+        else -> extra.surface
+    }
     val stroke = when {
         borderColor != null -> BorderStroke(1.dp, borderColor)
-        showBorder || !extra.isDark -> BorderStroke(1.dp, extra.border.copy(alpha = if (extra.isDark) 0.55f else 0.9f))
+        glass || elevated -> BorderStroke(1.dp, extra.glassBorder)
+        showBorder -> BorderStroke(1.dp, extra.border)
         else -> null
     }
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(HisabSpacing.cardRadius)
+    val glassModifier = if (glass) {
+        Modifier.drawBehind {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = if (extra.isDark) 0.05f else 0.45f),
+                        Color.Transparent,
+                    ),
+                    endY = size.height * 0.45f,
+                ),
+            )
+        }
+    } else Modifier
 
     if (onClick != null) {
         val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
@@ -187,8 +355,12 @@ fun HisabCard(
             shape = shape,
             color = bg,
             border = stroke,
+            shadowElevation = if (elevated && !extra.isDark) 2.dp else 0.dp,
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(
+                modifier = glassModifier.padding(contentPadding),
+                content = content,
+            )
         }
     } else {
         Surface(
@@ -196,8 +368,12 @@ fun HisabCard(
             shape = shape,
             color = bg,
             border = stroke,
+            shadowElevation = if (elevated && !extra.isDark) 2.dp else 0.dp,
         ) {
-            Column(modifier = Modifier.padding(contentPadding), content = content)
+            Column(
+                modifier = glassModifier.padding(contentPadding),
+                content = content,
+            )
         }
     }
 }
@@ -238,7 +414,7 @@ fun HisabSectionHeader(
     }
 }
 
-// 1. Primary Button
+// 1. Primary Button (Rich brand cobalt fill with crisp white ink)
 @Composable
 fun HisabPrimaryButton(
     text: String,
@@ -248,6 +424,8 @@ fun HisabPrimaryButton(
     loading: Boolean = false,
     icon: ImageVector? = null,
 ) {
+    val extra = LocalHisabExtraColors.current
+    val onPrimaryInk = MaterialTheme.colorScheme.onPrimary
     val (interaction, scale) = rememberPressScale(
         enabled = enabled && !loading,
         targetScale = HisabMotion.PRESS_SCALE_BUTTON,
@@ -256,11 +434,13 @@ fun HisabPrimaryButton(
         onClick = onClick,
         enabled = enabled && !loading,
         interactionSource = interaction,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(HisabSpacing.controlRadius),
+        border = if (enabled) BorderStroke(1.dp, onPrimaryInk.copy(alpha = 0.14f)) else null,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-            disabledContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.4f),
+            containerColor = extra.brandPrimary,
+            contentColor = onPrimaryInk,
+            disabledContainerColor = extra.brandPrimary.copy(alpha = 0.42f),
+            disabledContentColor = onPrimaryInk.copy(alpha = 0.65f),
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
         modifier = modifier
@@ -270,7 +450,7 @@ fun HisabPrimaryButton(
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = onPrimaryInk,
                 strokeWidth = 2.dp,
             )
         } else {
@@ -288,7 +468,7 @@ fun HisabPrimaryButton(
     }
 }
 
-// 2. Secondary Button (clean outlined / tonal separation)
+// 2. Secondary Button (clean recessed tonal surface with crisp hairline border)
 @Composable
 fun HisabSecondaryButton(
     text: String,
@@ -303,10 +483,10 @@ fun HisabSecondaryButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interaction,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, extra.border),
+        shape = RoundedCornerShape(HisabSpacing.controlRadius),
+        border = BorderStroke(1.dp, if (extra.isDark) extra.glassBorder else extra.border),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = extra.surface,
+            containerColor = if (extra.isDark) extra.elevated else extra.surface,
             contentColor = extra.textPrimary,
         ),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -327,7 +507,7 @@ fun HisabSecondaryButton(
     }
 }
 
-// 3. Tertiary Button (borderless text button with 48.dp touch height)
+// 3. Tertiary Button (borderless text button with >= 48dp touch height)
 @Composable
 fun HisabTertiaryButton(
     text: String,
@@ -378,8 +558,8 @@ fun HisabDestructiveButton(
         onClick = onClick,
         enabled = enabled,
         interactionSource = interaction,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, extra.expense.copy(alpha = 0.4f)),
+        shape = RoundedCornerShape(HisabSpacing.controlRadius),
+        border = BorderStroke(1.dp, extra.expense.copy(alpha = 0.45f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = extra.expenseSoft,
             contentColor = extra.expense,
@@ -403,7 +583,7 @@ fun HisabDestructiveButton(
     }
 }
 
-// 5. Accessible Icon-only Button (48.dp minimum touch target)
+// 5. Accessible Icon-only Button (48dp minimum touch target)
 @Composable
 fun HisabIconActionButton(
     icon: ImageVector,
@@ -421,6 +601,16 @@ fun HisabIconActionButton(
         animationSpec = HisabMotion.smallStateTween(reduced),
         label = "icon_btn_bg",
     )
+    val animInk by animateColorAsState(
+        targetValue = tint ?: if (selected) extra.primary else extra.textSecondary,
+        animationSpec = HisabMotion.smallStateTween(reduced),
+        label = "icon_btn_ink",
+    )
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected && !reduced) 1.08f else 1f,
+        animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+        label = "icon_btn_sel_scale",
+    )
     IconButton(
         onClick = onClick,
         interactionSource = interaction,
@@ -428,8 +618,8 @@ fun HisabIconActionButton(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .scale(scale)
+                .size(38.dp)
+                .scale(scale * selectedScale)
                 .clip(CircleShape)
                 .background(bgColor),
             contentAlignment = Alignment.Center,
@@ -437,8 +627,136 @@ fun HisabIconActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = tint ?: if (selected) extra.primary else extra.textSecondary,
+                tint = animInk,
                 modifier = Modifier.size(21.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Standardized Search Field with animated focus rim and accessible clear action.
+ */
+@Composable
+fun HisabSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    clearContentDescription: String,
+    modifier: Modifier = Modifier,
+    onSearchAction: (() -> Unit)? = null,
+    fieldTestTag: String? = null,
+) {
+    val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
+    var focused by remember { mutableStateOf(false) }
+    val borderCol by animateColorAsState(
+        targetValue = if (focused) extra.secondary else extra.border,
+        animationSpec = HisabMotion.smallStateTween(reduced),
+        label = "search_focus_border",
+    )
+    val containerCol by animateColorAsState(
+        targetValue = if (focused) extra.surface else extra.subtleSurface,
+        animationSpec = HisabMotion.smallStateTween(reduced),
+        label = "search_focus_bg",
+    )
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyMedium.copy(color = extra.textPrimary),
+        placeholder = {
+            HisabText(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = extra.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = Icons.Outlined.Search,
+                contentDescription = null,
+                tint = if (focused) extra.primary else extra.textSecondary,
+                modifier = Modifier.size(20.dp),
+            )
+        },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = clearContentDescription,
+                        tint = extra.textSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearchAction?.invoke() }),
+        shape = RoundedCornerShape(HisabSpacing.controlRadius),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = containerCol,
+            unfocusedContainerColor = containerCol,
+            focusedBorderColor = borderCol,
+            unfocusedBorderColor = borderCol,
+            cursorColor = extra.primary,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused }
+            .then(if (fieldTestTag != null) Modifier.testTag(fieldTestTag) else Modifier),
+    )
+}
+
+/**
+ * Semantic Badge combining color + icon + concise label so status never relies on color alone.
+ */
+@Composable
+fun HisabMetricBadge(
+    label: String,
+    tone: MetricTone,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+) {
+    val extra = LocalHisabExtraColors.current
+    val (bg, ink, defaultIcon) = when (tone) {
+        MetricTone.INCOME -> Triple(extra.incomeSoft, extra.income, Icons.Outlined.CheckCircle)
+        MetricTone.EXPENSE -> Triple(extra.expenseSoft, extra.expense, Icons.Outlined.ErrorOutline)
+        MetricTone.TRANSFER -> Triple(extra.transferSoft, extra.transfer, Icons.Outlined.Info)
+        MetricTone.WARNING -> Triple(extra.warningSoft, extra.warning, Icons.Outlined.WarningAmber)
+        MetricTone.INFO -> Triple(extra.infoSoft, extra.info, Icons.Outlined.Info)
+        MetricTone.SUCCESS -> Triple(extra.incomeSoft, extra.accent, Icons.Outlined.CheckCircle)
+        MetricTone.NEUTRAL -> Triple(extra.subtleSurface, extra.textSecondary, Icons.Outlined.Info)
+    }
+
+    Surface(
+        modifier = modifier.animateContentSize(HisabMotion.intSizeTween(LocalReducedMotion.current)),
+        shape = RoundedCornerShape(10.dp),
+        color = bg,
+        border = BorderStroke(1.dp, ink.copy(alpha = 0.25f)),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon ?: defaultIcon,
+                contentDescription = null,
+                tint = ink,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            HisabText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = ink,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -451,129 +769,13 @@ fun <T> HisabSegmentedSelector(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val extra = LocalHisabExtraColors.current
-    val reduced = LocalReducedMotion.current
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = extra.subtleSurface,
-        border = if (extra.isDark) null else BorderStroke(1.dp, extra.border),
-    ) {
-        Row(
-            modifier = Modifier.padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            options.forEach { (value, label) ->
-                val isSel = value == selected
-                val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
-                val bg by animateColorAsState(
-                    targetValue = if (isSel) extra.surface else Color.Transparent,
-                    animationSpec = HisabMotion.smallStateTween(reduced),
-                    label = "seg_bg",
-                )
-                val ink by animateColorAsState(
-                    targetValue = if (isSel) extra.textPrimary else extra.textSecondary,
-                    animationSpec = HisabMotion.smallStateTween(reduced),
-                    label = "seg_ink",
-                )
-                Surface(
-                    onClick = { onSelect(value) },
-                    interactionSource = interaction,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .scale(scale),
-                    shape = RoundedCornerShape(10.dp),
-                    color = bg,
-                    shadowElevation = if (isSel && !extra.isDark) 1.dp else 0.dp,
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        HisabText(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                            color = ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    HisabPillGlideGroup(
+        options = options,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier,
+    )
 }
-
-@Composable
-fun HisabBudgetProgressBar(
-    spentMinor: Long,
-    limitMinor: Long,
-    healthyLabel: String,
-    approachingLabel: String,
-    exceededLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val extra = LocalHisabExtraColors.current
-    val reduced = LocalReducedMotion.current
-    val ratio = if (limitMinor > 0L) (spentMinor.toFloat() / limitMinor.toFloat()) else 0f
-    val clamped = ratio.coerceIn(0f, 1f)
-    val animated by animateFloatAsState(
-        targetValue = clamped,
-        animationSpec = HisabMotion.enterTween(HisabMotion.ENTRANCE_MS, reduced),
-        label = "budget_bar",
-    )
-
-    val (targetColor, targetBg, statusIcon, statusText) = when {
-        ratio >= 1f -> Quad(extra.expense, extra.expenseSoft, Icons.Outlined.ErrorOutline, exceededLabel)
-        ratio >= 0.75f -> Quad(extra.warning, extra.warningSoft, Icons.Outlined.WarningAmber, approachingLabel)
-        else -> Quad(extra.income, extra.incomeSoft, Icons.Outlined.CheckCircle, healthyLabel)
-    }
-    val statusColor by animateColorAsState(
-        targetValue = targetColor,
-        animationSpec = HisabMotion.smallStateTween(reduced),
-        label = "budget_color",
-    )
-    val statusBg by animateColorAsState(
-        targetValue = targetBg,
-        animationSpec = HisabMotion.smallStateTween(reduced),
-        label = "budget_bg",
-    )
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        LinearProgressIndicator(
-            progress = { animated },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
-            color = statusColor,
-            trackColor = extra.subtleSurface,
-        )
-        Spacer(Modifier.height(8.dp))
-        Surface(
-            shape = RoundedCornerShape(8.dp),
-            color = statusBg,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(statusIcon, contentDescription = statusText, tint = statusColor, modifier = Modifier.size(14.dp))
-                Spacer(Modifier.width(6.dp))
-                HisabText(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = statusColor,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 
 @Composable
 fun MoneyText(
@@ -586,11 +788,7 @@ fun MoneyText(
     val reduced = LocalReducedMotion.current
     AnimatedContent(
         targetState = text,
-        transitionSpec = {
-            val dur = HisabMotion.duration(HisabMotion.SMALL_STATE_MS, reduced)
-            fadeIn(tween(dur, easing = HisabMotion.EnterEasing)) togetherWith
-                fadeOut(tween(HisabMotion.duration(HisabMotion.FAST_MS, reduced), easing = HisabMotion.ExitEasing))
-        },
+        transitionSpec = { HisabMotion.numberTickTransition(reduced) },
         label = "money_transition",
     ) { value ->
         val annotated = remember(value) { hisabMixedScriptString(value) }
@@ -605,6 +803,69 @@ fun MoneyText(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/**
+ * Standardized Error State card with semantic destructive border, explanation, and optional retry CTA.
+ */
+@Composable
+fun HisabErrorState(
+    title: String,
+    message: String,
+    retryLabel: String? = null,
+    onRetry: (() -> Unit)? = null,
+    retryTestTag: String? = null,
+    modifier: Modifier = Modifier,
+) {
+    val extra = LocalHisabExtraColors.current
+    HisabCard(
+        modifier = modifier,
+        containerColor = extra.expenseSoft,
+        borderColor = extra.expense.copy(alpha = 0.4f),
+        contentPadding = 16.dp,
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(extra.expense.copy(alpha = 0.16f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = title,
+                    tint = extra.expense,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                HisabText(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = extra.expense,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(4.dp))
+                HisabText(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = extra.textSecondary,
+                )
+                if (retryLabel != null && onRetry != null) {
+                    Spacer(Modifier.height(10.dp))
+                    HisabTertiaryButton(
+                        text = retryLabel,
+                        icon = Icons.Outlined.Refresh,
+                        color = extra.expense,
+                        onClick = onRetry,
+                        modifier = if (retryTestTag != null) Modifier.testTag(retryTestTag) else Modifier,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -642,16 +903,24 @@ fun BrandedEmptyState(
         if (showIllustration) {
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(bg),
+                    .size(68.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.22f),
+                                bg,
+                            ),
+                        ),
+                    )
+                    .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = icon,
+                    painter = painterResource(HisabIconPack.emptyStateDrawable(kind)),
                     contentDescription = title,
                     tint = accent,
-                    modifier = Modifier.size(30.dp),
+                    modifier = Modifier.size(34.dp),
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -692,8 +961,8 @@ fun HisabShimmerBar(
     } else {
         val transition = rememberInfiniteTransition(label = "shimmer")
         val anim by transition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.55f,
+            initialValue = 0.22f,
+            targetValue = 0.52f,
             animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
             label = "shimmer_alpha",
         )
@@ -704,7 +973,7 @@ fun HisabShimmerBar(
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(8.dp))
-            .background(extra.subtleSurface.copy(alpha = alpha)),
+            .background(extra.elevated.copy(alpha = alpha)),
     )
 }
 
@@ -719,153 +988,92 @@ fun HisabSkeletonCard(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Clean editorial banking ledger row — no boxed border per row.
- */
 @Composable
-fun TransactionRowCard(
-    tx: TransactionEntity,
-    category: CategoryEntity?,
-    accountName: String,
-    toAccountName: String? = null,
-    isBangla: Boolean,
-    useBanglaDigits: Boolean,
-    privacyMasked: Boolean,
-    onClick: () -> Unit,
+fun HisabSyncStatusChip(
+    isSignedIn: Boolean,
+    isSyncing: Boolean,
+    hasSyncError: Boolean,
+    strings: HisabStrings,
+    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    trailingAccessory: (@Composable () -> Unit)? = null,
 ) {
     val extra = LocalHisabExtraColors.current
-    val isIncome = tx.txType in listOf("INCOME", "REFUND", "DEBT_RECEIVED")
-    val isTransfer = tx.txType in listOf("TRANSFER", "CREDIT_CARD_PAYMENT")
-    val amountColor = when {
-        isTransfer -> extra.transfer
-        isIncome -> extra.income
-        else -> extra.expense
+    val reduced = LocalReducedMotion.current
+    val statusKey = when {
+        isSyncing -> "syncing"
+        hasSyncError -> "error"
+        isSignedIn -> "synced"
+        else -> "offline"
     }
-    val prefix = when {
-        isTransfer -> ""
-        isIncome -> "+"
-        else -> "−"
+    val (bg, ink, label) = when (statusKey) {
+        "syncing" -> Triple(extra.primarySoft, extra.primary, strings.loading)
+        "error" -> Triple(extra.expenseSoft, extra.expense, strings.retry)
+        "synced" -> Triple(extra.incomeSoft, extra.income, strings.syncSuccessShort)
+        else -> Triple(extra.subtleSurface, extra.textSecondary, strings.offlineOnlyStatus)
     }
-    val title = tx.description.ifBlank {
-        if (isTransfer && toAccountName != null) "$accountName → $toAccountName"
-        else if (isBangla) category?.nameBn ?: tx.txType else category?.nameEn ?: tx.txType
-    }
-    val timeFmt = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
-    val timeStr = timeFmt.format(Date(tx.txTimestampMillis)).let {
-        if (useBanglaDigits) MoneyMath.toBanglaDigits(it) else it
-    }
-    val catLabel = if (isBangla) category?.nameBn ?: tx.txType else category?.nameEn ?: tx.txType
+    val animBg by animateColorAsState(bg, HisabMotion.smallStateTween(reduced), label = "sync_chip_bg")
+    val animInk by animateColorAsState(ink, HisabMotion.smallStateTween(reduced), label = "sync_chip_ink")
+    val (interaction, scale) = rememberPressScale(
+        enabled = onClick != null,
+        targetScale = HisabMotion.PRESS_SCALE_BUTTON,
+    )
 
-    val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 60.dp)
-            .scale(scale)
-            .clickable(
-                interactionSource = interaction,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onClick,
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        CategoryIconBadge(
-            iconKey = category?.iconKey ?: if (isTransfer) "payments" else "more_horiz",
-            colorHex = category?.colorHex ?: if (isTransfer) 0xFF465CFF else 0xFF68738A,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            HisabText(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                color = extra.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(2.dp))
-            HisabText(
-                text = "$catLabel · $accountName · $timeStr",
-                style = MaterialTheme.typography.bodySmall,
-                color = extra.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(horizontalAlignment = Alignment.End) {
-            MoneyText(
-                text = "$prefix${MoneyMath.formatMoney(tx.amountMinor, tx.originalCurrency, useBanglaDigits, privacyMasked = privacyMasked)}",
-                color = amountColor,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            if (tx.originalCurrency != tx.reportingCurrency && !privacyMasked) {
-                HisabText(
-                    text = "≈ ${MoneyMath.formatMoney(tx.reportingAmountMinor, tx.reportingCurrency, useBanglaDigits)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = extra.textSecondary,
-                )
-            }
-        }
-        if (trailingAccessory != null) {
-            Spacer(Modifier.width(4.dp))
-            trailingAccessory()
-        }
-    }
-}
-
-@Composable
-fun CategoryIconBadge(
-    iconKey: String,
-    colorHex: Long,
-    size: Dp = 42.dp,
-) {
-    val iconColor = Color(colorHex)
     Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(iconColor.copy(alpha = 0.14f)),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .scale(scale)
+            .then(
+                if (onClick != null) {
+                    Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = LocalIndication.current,
+                            onClick = onClick,
+                        )
+                } else Modifier
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = categoryIconFor(iconKey),
-            contentDescription = iconKey,
-            tint = iconColor,
-            modifier = Modifier.size(size * 0.5f),
-        )
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = animBg,
+            border = BorderStroke(1.dp, animInk.copy(alpha = 0.22f)),
+        ) {
+            AnimatedContent(
+                targetState = statusKey,
+                transitionSpec = { HisabMotion.tabCrossfade(reduced) },
+                label = "sync_chip_content",
+            ) { mode ->
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (mode == "syncing") {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(13.dp),
+                            strokeWidth = 1.8.dp,
+                            color = animInk,
+                        )
+                    } else {
+                        Icon(
+                            painter = painterResource(if (mode == "synced") com.example.R.drawable.ic_status_synced else com.example.R.drawable.ic_status_offline),
+                            contentDescription = label,
+                            tint = animInk,
+                            modifier = Modifier.size(15.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(5.dp))
+                    HisabText(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = animInk,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
-}
-
-fun categoryIconFor(key: String): ImageVector = when (key) {
-    "restaurant" -> Icons.Outlined.Restaurant
-    "shopping_basket" -> Icons.Outlined.ShoppingBasket
-    "directions_bus" -> Icons.Outlined.DirectionsBus
-    "home" -> Icons.Outlined.Home
-    "bolt" -> Icons.Outlined.Bolt
-    "wifi" -> Icons.Outlined.Wifi
-    "local_hospital" -> Icons.Outlined.LocalHospital
-    "school" -> Icons.Outlined.School
-    "shopping_bag" -> Icons.Outlined.ShoppingBag
-    "family_restroom" -> Icons.Outlined.FamilyRestroom
-    "movie" -> Icons.Outlined.Movie
-    "payments" -> Icons.Outlined.Payments
-    "storefront" -> Icons.Outlined.Storefront
-    "laptop" -> Icons.Outlined.Laptop
-    "card_giftcard" -> Icons.Outlined.CardGiftcard
-    "savings" -> Icons.Outlined.Savings
-    else -> Icons.Outlined.MoreHoriz
-}
-
-fun accountIconFor(type: String): ImageVector = when (type) {
-    "BANK" -> Icons.Outlined.AccountBalance
-    "BKASH", "NAGAD", "ROCKET" -> Icons.Outlined.PhoneAndroid
-    "SAVINGS" -> Icons.Outlined.Savings
-    "CREDIT_CARD" -> Icons.Outlined.CreditCard
-    else -> Icons.Outlined.AccountBalanceWallet
 }

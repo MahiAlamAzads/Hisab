@@ -310,6 +310,114 @@ interface HisabStrings {
     val biometricNotEnrolled: String
     val biometricUnavailable: String
     val biometricFailedTryAgain: String
+    val allAccountsLabel: String
+    val period7Days: String
+    val period30Days: String
+    val monthlyChartTitle: String
+    val toggleTableView: String
+    val categoryComparison: String
+    val donutView: String
+    val barView: String
+    // Validation, PIN & Localization parity
+    val changePin: String
+    val pinFourDigitsError: String
+    val accountNameRequired: String
+    val pasteCsvRows: String
+    val dataCleared: String
+    val membersLabel: String
+    val membersPlaceholder: String
+    val paidByLabel: String
+    val sharedExpenseDefaultTitle: String
+    val membersRequiredError: String
+    val journalContentRequired: String
+    val splitterEmptyHint: String
+    val holdToDelete: String
+    val holdToConfirmHint: String
+    val favorite: String
+    val unfavorite: String
+    val moreOptions: String
+    val viewSafeToSpend: String
+    val quickAddForAccount: String
+    val savingLabel: String
+    val failedRetryLabel: String
+    // Theme Studio, Font Library & Rewards Center
+    val themeStudioTitle: String
+    val themeStudioDesc: String
+    val rewardsCenterTitle: String
+    val rewardsCenterDesc: String
+    val tabThemes: String
+    val tabFonts: String
+    val tabRewards: String
+    val previewLabel: String
+    val applyLabel: String
+    val appliedLabel: String
+    val unlockedLabel: String
+    val lockedLabel: String
+    val watchAdToUnlock: String
+    val resetAppearance: String
+    val appearanceResetDone: String
+    val livePreviewTitle: String
+    val samplePreviewBadge: String
+    val previewHome: String
+    val previewLedger: String
+    val previewAdd: String
+    val previewInsights: String
+    val previewMore: String
+    val fontLibraryTitle: String
+    val fontLibrarySubtitle: String
+    val fontSampleEn: String
+    val fontSampleBn: String
+    val fontSampleMoney: String
+    val fontResetDefault: String
+    val fontAppliedMsg: String
+    val themeAppliedMsg: String
+    val rewardUnlockedMsg: String
+    val rewardCancelledMsg: String
+    val rewardDuplicateMsg: String
+    val githubFontsNotice: String
+    val adStatusReady: String
+    val adStatusLoading: String
+    val adStatusShowing: String
+    val adStatusUnavailable: String
+    val adStatusError: String
+    val adStatusIdle: String
+    val adTestModeBadge: String
+    val adPolicyNotice: String
+    val unlockedItemsTitle: String
+    val lockedItemsTitle: String
+    val rewardHistoryTitle: String
+    val rewardHistoryEmpty: String
+    val openThemeStudio: String
+    val openRewardsCenter: String
+    val variantLabel: String
+    val refreshAdLabel: String
+    val oneAdToUnlock: String
+    // Dues & Upcoming
+    val duesAndDebtsTitle: String
+    val duesAndDebtsDesc: String
+    val upcomingDuesTitle: String
+    val noDuesYet: String
+    val noDuesSubtitle: String
+    val dueTodayLabel: String
+    val dueSoon7Days: String
+    val noDueDate: String
+    val addDueBill: String
+    val addDueDebt: String
+    val todayOption: String
+    val in7DaysOption: String
+    val in14DaysOption: String
+    val in30DaysOption: String
+    val chooseDate: String
+    val onboardingWelcomeBadge: String
+    val onboardingSetupTitle: String
+    val onboardingSetupSubtitle: String
+    val onboardingFeatureDuesTitle: String
+    val onboardingFeatureDuesBody: String
+    fun formatDueInDays(days: Int, useBanglaDigits: Boolean): String
+    fun formatOverdueDays(days: Int, useBanglaDigits: Boolean): String
+    fun formatCardDueDay(day: Int, useBanglaDigits: Boolean): String
+    fun formatImportedEntries(count: Int, useBanglaDigits: Boolean): String
+    fun formatPaidByMembers(payer: String, memberCount: Int, useBanglaDigits: Boolean): String
 }
 
 fun stringsFor(language: AppLanguage): HisabStrings = if (language == AppLanguage.BN) BanglaStrings else EnglishStrings
@@ -601,6 +709,126 @@ object EnglishStrings : HisabStrings {
     override val biometricNotEnrolled = "No fingerprint enrolled on this device. Set one up in system Security settings."
     override val biometricUnavailable = "Biometric sensor unavailable on this device."
     override val biometricFailedTryAgain = "Biometric check did not complete. Tap to try again."
+    override val allAccountsLabel = "All Accounts"
+    override val period7Days = "7D"
+    override val period30Days = "30D"
+    override val monthlyChartTitle = "30-Day Spending"
+    override val toggleTableView = "Toggle data table"
+    override val categoryComparison = "Category Comparison"
+    override val donutView = "Donut"
+    override val barView = "Bars"
+    override val changePin = "Change PIN"
+    override val pinFourDigitsError = "Enter all 4 numeric digits"
+    override val accountNameRequired = "Enter an account name"
+    override val pasteCsvRows = "Paste CSV rows"
+    override val dataCleared = "Data cleared"
+    override val membersLabel = "Members (comma separated)"
+    override val membersPlaceholder = "e.g. Rafi, Nadia"
+    override val paidByLabel = "Paid by"
+    override val sharedExpenseDefaultTitle = "Shared expense"
+    override val membersRequiredError = "Add at least 1 member name"
+    override val journalContentRequired = "Write a heading or reflection note"
+    override val splitterEmptyHint = "Add group members and expenses above to calculate minimum settlement transfers."
+    override val holdToDelete = "Hold to delete"
+    override val holdToConfirmHint = "Press and hold to confirm. Release early to cancel."
+    override val favorite = "Favorite"
+    override val unfavorite = "Remove favorite"
+    override val moreOptions = "More options"
+    override val viewSafeToSpend = "Daily safe spend"
+    override val quickAddForAccount = "Quick add transaction"
+    override val savingLabel = "Saving..."
+    override val failedRetryLabel = "Try again"
+    override val themeStudioTitle = "Appearance & Themes"
+    override val themeStudioDesc = "Theme Studio, Font Library & signature transitions"
+    override val rewardsCenterTitle = "Rewards Center"
+    override val rewardsCenterDesc = "Optional rewarded ads to unlock themes & fonts"
+    override val tabThemes = "Themes"
+    override val tabFonts = "Fonts"
+    override val tabRewards = "Rewards"
+    override val previewLabel = "Preview"
+    override val applyLabel = "Apply"
+    override val appliedLabel = "Applied"
+    override val unlockedLabel = "Unlocked"
+    override val lockedLabel = "Locked"
+    override val watchAdToUnlock = "Watch Ad to Unlock"
+    override val resetAppearance = "Reset Default"
+    override val appearanceResetDone = "Appearance reset to Hisab Classic"
+    override val livePreviewTitle = "Live Theme Preview"
+    override val samplePreviewBadge = "Sample Preview · Not Your Data"
+    override val previewHome = "Home"
+    override val previewLedger = "Ledger"
+    override val previewAdd = "Add"
+    override val previewInsights = "Insights"
+    override val previewMore = "More"
+    override val fontLibraryTitle = "Font Library"
+    override val fontLibrarySubtitle = "PurnoPran & Playtime stay default. Extra sets are SIL OFL 1.1."
+    override val fontSampleEn = "Track Every Taka with calm precision."
+    override val fontSampleBn = "প্রতিটি টাকার হিসাব রাখুন নির্ভুলভাবে।"
+    override val fontSampleMoney = "৳ ১২,৪৫০.০০ · +৳৮,৫০০ · −৳৬৪০"
+    override val fontResetDefault = "Reset Classic"
+    override val fontAppliedMsg = "Font pairing applied"
+    override val themeAppliedMsg = "Theme applied"
+    override val rewardUnlockedMsg = "Unlocked permanently!"
+    override val rewardCancelledMsg = "Ad closed before completion. Item remains locked."
+    override val rewardDuplicateMsg = "Reward already recorded."
+    override val githubFontsNotice = "Verified SIL OFL 1.1 & Apache 2.0 fonts imported from github.com/realsillysyntax/Hisab (multi-weight Inter, Noto Sans Bengali, Tillana, Architects Daughter, Short Stack, Kavivanar, Pompiere, Just Another Hand, Redressed). Unlicensed/legacy-ANSI files were excluded."
+    override val adStatusReady = "Rewarded ad ready"
+    override val adStatusLoading = "Loading ad..."
+    override val adStatusShowing = "Playing ad..."
+    override val adStatusUnavailable = "Ad unavailable offline or no fill"
+    override val adStatusError = "Ad SDK error"
+    override val adStatusIdle = "Tap refresh to check availability"
+    override val adTestModeBadge = "AdMob Test Mode"
+    override val adPolicyNotice = "Rewarded ads are 100% optional. Zero ads appear during transactions, calculations, or setup, and no core financial feature is ever locked."
+    override val unlockedItemsTitle = "Unlocked Collection"
+    override val lockedItemsTitle = "Available to Unlock"
+    override val rewardHistoryTitle = "Reward History"
+    override val rewardHistoryEmpty = "No reward unlocks yet. Optional unlocked themes and fonts will appear here."
+    override val openThemeStudio = "Open Theme Studio"
+    override val openRewardsCenter = "Rewards Center"
+    override val variantLabel = "Variant"
+    override val refreshAdLabel = "Check Ad"
+    override val oneAdToUnlock = "1 Rewarded Ad · Permanent"
+    override val duesAndDebtsTitle = "Dues & Debts"
+    override val duesAndDebtsDesc = "Bills, loans & credit card due dates"
+    override val upcomingDuesTitle = "Due & Upcoming"
+    override val noDuesYet = "No upcoming dues yet"
+    override val noDuesSubtitle = "Add bills, loans, or card due dates to stay ahead."
+    override val dueTodayLabel = "Due today"
+    override val dueSoon7Days = "Due in 7d"
+    override val noDueDate = "No due date"
+    override val addDueBill = "Add Bill"
+    override val addDueDebt = "Add Debt"
+    override val todayOption = "Today"
+    override val in7DaysOption = "+7d"
+    override val in14DaysOption = "+14d"
+    override val in30DaysOption = "+30d"
+    override val chooseDate = "Pick Date"
+    override val onboardingWelcomeBadge = "Smart Finance · Offline-First"
+    override val onboardingSetupTitle = "Make Hisab Yours"
+    override val onboardingSetupSubtitle = "Pick currency, theme & your primary wallet."
+    override val onboardingFeatureDuesTitle = "Never Miss a Due"
+    override val onboardingFeatureDuesBody = "Track upcoming bills, lent/borrowed debts, and card due dates in one glance."
+    override fun formatDueInDays(days: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$days") else "$days"
+        return if (days == 1) "Due tomorrow" else "Due in ${num}d"
+    }
+    override fun formatOverdueDays(days: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$days") else "$days"
+        return if (days <= 0) "Overdue today" else "${num}d overdue"
+    }
+    override fun formatCardDueDay(day: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$day") else "$day"
+        return "Due day $num"
+    }
+    override fun formatImportedEntries(count: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$count") else "$count"
+        return "Imported $num entries"
+    }
+    override fun formatPaidByMembers(payer: String, memberCount: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$memberCount") else "$memberCount"
+        return "Paid by $payer · $num members"
+    }
 }
 
 object BanglaStrings : HisabStrings {
@@ -890,4 +1118,124 @@ object BanglaStrings : HisabStrings {
     override val biometricNotEnrolled = "এই ডিভাইসে কোনো ফিঙ্গারপ্রিন্ট যুক্ত নেই। সিস্টেম সেটিংস থেকে সেট করুন।"
     override val biometricUnavailable = "এই ডিভাইসে ফিঙ্গারপ্রিন্ট সেন্সর উপলব্ধ নয়।"
     override val biometricFailedTryAgain = "যাচাই সম্পন্ন হয়নি। আবার চেষ্টা করতে ট্যাপ করুন।"
+    override val allAccountsLabel = "সব অ্যাকাউন্ট"
+    override val period7Days = "৭ দিন"
+    override val period30Days = "৩০ দিন"
+    override val monthlyChartTitle = "৩০ দিনের খরচ"
+    override val toggleTableView = "টেবিল ও চার্ট বদল"
+    override val categoryComparison = "ক্যাটাগরি তুলনা"
+    override val donutView = "ডোনাট"
+    override val barView = "বার"
+    override val changePin = "পিন পরিবর্তন"
+    override val pinFourDigitsError = "সম্পূর্ণ ৪টি সংখ্যা লিখুন"
+    override val accountNameRequired = "অ্যাকাউন্টের নাম লিখুন"
+    override val pasteCsvRows = "CSV সারি পেস্ট করুন"
+    override val dataCleared = "সব ডেটা মুছে ফেলা হয়েছে"
+    override val membersLabel = "সদস্যদের নাম (কমা দিয়ে)"
+    override val membersPlaceholder = "যেমন: রাফি, নাদিয়া"
+    override val paidByLabel = "পরিশোধ করেছেন"
+    override val sharedExpenseDefaultTitle = "যৌথ খরচ"
+    override val membersRequiredError = "অন্তত ১ জন সদস্যের নাম লিখুন"
+    override val journalContentRequired = "শিরোনাম বা আপনার ভাবনা লিখুন"
+    override val splitterEmptyHint = "সর্বনিম্ন পরিশোধ হিসাব করতে উপরে সদস্য ও খরচ যোগ করুন।"
+    override val holdToDelete = "মুছতে চেপে ধরুন"
+    override val holdToConfirmHint = "নিশ্চিত করতে চেপে ধরে রাখুন। আগেই ছাড়লে বাতিল হবে।"
+    override val favorite = "প্রিয়তে রাখুন"
+    override val unfavorite = "প্রিয় থেকে সরান"
+    override val moreOptions = "আরও অপশন"
+    override val viewSafeToSpend = "দৈনিক নিরাপদ খরচ"
+    override val quickAddForAccount = "দ্রুত লেনদেন যোগ করুন"
+    override val savingLabel = "সংরক্ষণ হচ্ছে..."
+    override val failedRetryLabel = "আবার চেষ্টা করুন"
+    override val themeStudioTitle = "ডিজাইন ও থিম স্টুডিও"
+    override val themeStudioDesc = "থিম স্টুডিও, ফন্ট লাইব্রেরি ও সিগনেচার অ্যানিমেশন"
+    override val rewardsCenterTitle = "রিওয়ার্ডস সেন্টার"
+    override val rewardsCenterDesc = "ঐচ্ছিক বিজ্ঞাপন দেখে থিম ও ফন্ট আনলক করুন"
+    override val tabThemes = "থিম"
+    override val tabFonts = "ফন্ট"
+    override val tabRewards = "রিওয়ার্ড"
+    override val previewLabel = "প্রিভিউ"
+    override val applyLabel = "প্রয়োগ"
+    override val appliedLabel = "ব্যবহৃত"
+    override val unlockedLabel = "আনলকড"
+    override val lockedLabel = "লকড"
+    override val watchAdToUnlock = "বিজ্ঞাপন দেখে আনলক"
+    override val resetAppearance = "ডিফল্টে ফিরুন"
+    override val appearanceResetDone = "হিসাব ক্লাসিক ডিজাইনে ফিরিয়ে নেওয়া হয়েছে"
+    override val livePreviewTitle = "লাইভ থিম প্রিভিউ"
+    override val samplePreviewBadge = "নমুনা প্রিভিউ · আপনার আসল ডেটা নয়"
+    override val previewHome = "হোম"
+    override val previewLedger = "লেনদেন"
+    override val previewAdd = "যোগ"
+    override val previewInsights = "বিশ্লেষণ"
+    override val previewMore = "আরও"
+    override val fontLibraryTitle = "ফন্ট লাইব্রেরি"
+    override val fontLibrarySubtitle = "পূর্ণপ্রাণ ও প্লেটাইম ডিফল্ট থাকবে। বাড়তি ফন্ট SIL OFL 1.1।"
+    override val fontSampleEn = "Track Every Taka with calm precision."
+    override val fontSampleBn = "প্রতিটি টাকার হিসাব রাখুন নির্ভুলভাবে।"
+    override val fontSampleMoney = "৳ ১২,৪৫০.০০ · +৳৮,৫০০ · −৳৬৪০"
+    override val fontResetDefault = "ক্লাসিক ফন্ট"
+    override val fontAppliedMsg = "ফন্ট সেট প্রয়োগ হয়েছে"
+    override val themeAppliedMsg = "থিম প্রয়োগ হয়েছে"
+    override val rewardUnlockedMsg = "স্থায়ীভাবে আনলক হয়েছে!"
+    override val rewardCancelledMsg = "বিজ্ঞাপন শেষ হওয়ার আগেই বন্ধ করা হয়েছে।"
+    override val rewardDuplicateMsg = "এই রিওয়ার্ড আগেই যুক্ত হয়েছে।"
+    override val githubFontsNotice = "github.com/realsillysyntax/Hisab থেকে যাচাইকৃত SIL OFL 1.1 ও Apache 2.0 ফন্টগুলো (Inter, Noto Sans Bengali, Tillana, Architects Daughter, Short Stack, Kavivanar, Pompiere, Just Another Hand, Redressed) যুক্ত করা হয়েছে। লাইসেন্সবিহীন ও ANSI ফন্ট বাদ দেওয়া হয়েছে।"
+    override val adStatusReady = "বিজ্ঞাপন প্রস্তুত"
+    override val adStatusLoading = "বিজ্ঞাপন লোড হচ্ছে..."
+    override val adStatusShowing = "বিজ্ঞাপন চলছে..."
+    override val adStatusUnavailable = "ইন্টারনেট নেই বা বিজ্ঞাপন পাওয়া যায়নি"
+    override val adStatusError = "বিজ্ঞাপন লোড সমস্যা"
+    override val adStatusIdle = "অবস্থা জানতে রিফ্রেশ করুন"
+    override val adTestModeBadge = "AdMob টেস্ট মোড"
+    override val adPolicyNotice = "রিওয়ার্ড বিজ্ঞাপন সম্পূর্ণ ঐচ্ছিক। লেনদেন, হিসাব বা সেটআপের সময় কোনো বিজ্ঞাপন দেখানো হয় না এবং মূল আর্থিক ফিচার কখনোই লক করা হয় না।"
+    override val unlockedItemsTitle = "আনলক করা সংগ্রহ"
+    override val lockedItemsTitle = "আনলকযোগ্য আইটেম"
+    override val rewardHistoryTitle = "রিওয়ার্ড ইতিহাস"
+    override val rewardHistoryEmpty = "এখনো কোনো রিওয়ার্ড আনলক হয়নি।"
+    override val openThemeStudio = "থিম স্টুডিও খুলুন"
+    override val openRewardsCenter = "রিওয়ার্ডস সেন্টার"
+    override val variantLabel = "ভ্যারিয়েন্ট"
+    override val refreshAdLabel = "যাচাই করুন"
+    override val oneAdToUnlock = "১টি রিওয়ার্ড বিজ্ঞাপন · স্থায়ী"
+    override val duesAndDebtsTitle = "বাকি ও দেনা-পাওনা"
+    override val duesAndDebtsDesc = "বিল, লোন ও ক্রেডিট কার্ডের পরিশোধের তারিখ"
+    override val upcomingDuesTitle = "বাকি ও আসন্ন পরিশোধ"
+    override val noDuesYet = "এখনো কোনো আসন্ন বাকি নেই"
+    override val noDuesSubtitle = "বিল, লোন বা কার্ডের তারিখ যোগ করে নিশ্চিন্ত থাকুন।"
+    override val dueTodayLabel = "আজ পরিশোধ"
+    override val dueSoon7Days = "৭ দিনে বাকি"
+    override val noDueDate = "তারিখ নেই"
+    override val addDueBill = "বিল যোগ"
+    override val addDueDebt = "বাকি যোগ"
+    override val todayOption = "আজ"
+    override val in7DaysOption = "+৭ দিন"
+    override val in14DaysOption = "+১৪ দিন"
+    override val in30DaysOption = "+৩০ দিন"
+    override val chooseDate = "তারিখ বাছাই"
+    override val onboardingWelcomeBadge = "স্মার্ট হিসাব · অফলাইন-ফার্স্ট"
+    override val onboardingSetupTitle = "নিজের মতো সাজান"
+    override val onboardingSetupSubtitle = "মুদ্রা, থিম ও মূল ওয়ালেট বেছে নিয়ে শুরু করুন।"
+    override val onboardingFeatureDuesTitle = "কোনো বিল মিস হবে না"
+    override val onboardingFeatureDuesBody = "আসন্ন বিল, দেনা-পাওনা ও কার্ডের পরিশোধের তারিখ এক নজরেই দেখুন।"
+    override fun formatDueInDays(days: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$days") else "$days"
+        return if (days == 1) "আগামীকাল বাকি" else "$num দিন পর"
+    }
+    override fun formatOverdueDays(days: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$days") else "$days"
+        return if (days <= 0) "আজ মেয়াদ শেষ" else "$num দিন বাকি গেছে"
+    }
+    override fun formatCardDueDay(day: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$day") else "$day"
+        return "মাসের $num তারিখ"
+    }
+    override fun formatImportedEntries(count: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$count") else "$count"
+        return "${num}টি এন্ট্রি ইম্পোর্ট হয়েছে"
+    }
+    override fun formatPaidByMembers(payer: String, memberCount: Int, useBanglaDigits: Boolean): String {
+        val num = if (useBanglaDigits) com.example.core.MoneyMath.toBanglaDigits("$memberCount") else "$memberCount"
+        return "পরিশোধ: $payer · $num জন সদস্য"
+    }
 }

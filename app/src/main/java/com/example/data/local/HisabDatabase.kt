@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -16,7 +18,7 @@ import androidx.room.RoomDatabase
         SavingsGoalEntity::class,
         JournalEntryEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class HisabDatabase : RoomDatabase() {
@@ -26,13 +28,31 @@ abstract class HisabDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: HisabDatabase? = null
 
+        /**
+         * Preserves all offline ledger records when upgrading from schema v1 by creating
+         * covering indices for chronological ledger queries and account/category lookups.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_txTimestampMillis ON transactions(txTimestampMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_accountId ON transactions(accountId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_transactions_categoryId ON transactions(categoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_budgets_categoryId ON budgets(categoryId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_recurring_bills_nextDueMillis ON recurring_bills(nextDueMillis)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_journal_entries_entryDateMillis ON journal_entries(entryDateMillis)")
+            }
+        }
+
         fun getInstance(context: Context): HisabDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     HisabDatabase::class.java,
                     "hisab_offline_ledger.db",
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

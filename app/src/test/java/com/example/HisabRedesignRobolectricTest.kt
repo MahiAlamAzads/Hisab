@@ -1,7 +1,11 @@
 package com.example
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -15,12 +19,23 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.core.content.res.ResourcesCompat
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.HisabDatabase
+import com.example.data.local.PreferencesRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.security.MessageDigest
 import com.example.core.SafeToSpendBreakdown
 import com.example.data.local.AccountEntity
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
+import com.example.data.local.DebtEntity
 import com.example.data.local.JournalEntryEntity
+import com.example.data.local.RecurringBillEntity
+import com.example.data.local.SavingsGoalEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.UserPreferences
 import com.example.i18n.AppLanguage
@@ -41,6 +56,17 @@ import com.example.ui.components.HisabText
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.security.PinLockScreen
 import com.example.ui.splash.BrandedSplashScreen
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.HisabChartContainer
+import com.example.ui.components.HisabChartTableRow
+import com.example.ui.components.HisabErrorState
+import com.example.ui.components.HisabHeroGlassCard
+import com.example.ui.components.HisabMetricBadge
+import com.example.ui.components.HisabSearchField
+import com.example.ui.components.HisabStaggeredReveal
+import com.example.ui.components.MetricTone
+import com.example.ui.theme.DarkBackground
+import com.example.ui.theme.DarkSurface
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabTheme
 import com.example.ui.theme.LightBackground
@@ -1057,5 +1083,774 @@ class HisabRedesignRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("insights_scroll_list").performScrollToNode(hasTestTag("donut_selected_detail"))
         composeRule.onNodeWithTag("donut_selected_detail").assertIsDisplayed()
+    }
+
+    @Test
+    fun planHubTabsAndAnimatedTransitionsWorkAcrossBudgetsBillsDebtsGoals() {
+        val s = stringsFor(AppLanguage.EN)
+        var zeroBasedToggled = false
+        var depositedGoalDelta = 0L
+        val state = HisabUiState(
+            strings = s,
+            accounts = sampleAccounts(),
+            budgets = listOf(BudgetEntity("b1", "Food", "cat_food", "MONTHLY", 50000L)),
+            budgetSpentMap = mapOf("b1" to 20000L),
+            bills = listOf(
+                RecurringBillEntity(
+                    id = "bill1",
+                    title = "Fiber Internet",
+                    amountMinor = 120000L,
+                    schedule = "MONTHLY",
+                    nextDueMillis = System.currentTimeMillis() - 86_400_000L,
+                    accountId = "acc_cash",
+                )
+            ),
+            debts = listOf(
+                DebtEntity("d1", "Rafi", "LENT", 200000L, 100000L)
+            ),
+            goals = listOf(
+                SavingsGoalEntity("g1", "Emergency Fund", 1000000L, 400000L)
+            ),
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                PlanHubScreen(
+                    state = state,
+                    onBack = {},
+                    onToggleZeroBased = { zeroBasedToggled = it },
+                    onSaveBudget = {},
+                    onDeleteBudget = {},
+                    onSaveBill = {},
+                    onMarkBillPaid = {},
+                    onDeleteBill = {},
+                    onSaveDebt = {},
+                    onRepayDebt = { _, _, _ -> },
+                    onDeleteDebt = {},
+                    onSaveGoal = {},
+                    onAdjustGoal = { _, delta -> depositedGoalDelta = delta },
+                    onDeleteGoal = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Budgets tab: Zero-based switch
+        composeRule.onNodeWithText(s.zeroBasedMode).assertIsDisplayed()
+        composeRule.onNodeWithText(s.tabBills).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Fiber Internet").assertIsDisplayed()
+        composeRule.onNodeWithText(s.overdue).assertIsDisplayed()
+
+        // Debts tab
+        composeRule.onNodeWithText(s.tabDebts).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Rafi").assertIsDisplayed()
+
+        // Goals tab + deposit action
+        composeRule.onNodeWithText(s.tabGoals).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Emergency Fund").assertIsDisplayed()
+        composeRule.onNodeWithText("+৳500").performClick()
+        composeRule.waitForIdle()
+        assertEquals(50000L, depositedGoalDelta)
+        assertFalse(zeroBasedToggled)
+    }
+
+    @Test
+    fun journalScreenSupportsSearchFilteringAndExpandCollapse() {
+        val s = stringsFor(AppLanguage.EN)
+        val now = System.currentTimeMillis()
+        val state = HisabUiState(
+            strings = s,
+            journal = listOf(
+                JournalEntryEntity("j1", "Grocery Reflection", "Cooked more meals at home.", "PROUD", now),
+                JournalEntryEntity("j2", "Weekend Trip", "Shared transport saved money.", "CALM", now - 86_400_000L),
+            ),
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                JournalScreen(
+                    state = state,
+                    onBack = {},
+                    onSaveEntry = {},
+                    onDeleteEntry = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Cooked more meals at home.").assertIsDisplayed()
+        // Collapse first journal entry card
+        composeRule.onNodeWithText("Grocery Reflection").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cooked more meals at home.").assertDoesNotExist()
+
+        // Re-expand first journal entry card
+        composeRule.onNodeWithText("Grocery Reflection").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cooked more meals at home.").assertIsDisplayed()
+
+        // Filter using journal search input
+        composeRule.onNodeWithTag("journal_search_input").performTextInput("Trip")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Weekend Trip").assertIsDisplayed()
+        composeRule.onNodeWithText("Grocery Reflection").assertDoesNotExist()
+    }
+
+    @Test
+    fun settingsSupportsReducedMotionAndExpandableSections() {
+        val s = stringsFor(AppLanguage.EN)
+        var reducedMotionSet: Boolean? = null
+        val state = HisabUiState(
+            prefs = UserPreferences(reducedMotion = false),
+            strings = s,
+            accounts = sampleAccounts(),
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                SettingsScreen(
+                    state = state,
+                    onBack = {},
+                    onLanguageChange = {},
+                    onCurrencyChange = {},
+                    onThemeModeChange = {},
+                    onAccentChange = {},
+                    onBanglaDigitsChange = {},
+                    onPrivacyModeChange = {},
+                    onReducedMotionChange = { reducedMotionSet = it },
+                    onBiometricLockChange = {},
+                    onSetPin = {},
+                    onRemovePin = {},
+                    onSaveAccount = {},
+                    onGoogleSignedIn = {},
+                    onSignOutComplete = {},
+                    onSyncNow = {},
+                    onDeleteAllData = {},
+                    onImportCsv = { _, _ -> },
+                    onExportJsonBackup = { "" },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Toggle in-app Reduced Motion switch
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("reduced_motion_switch"))
+        composeRule.onNodeWithTag("reduced_motion_switch").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(true, reducedMotionSet)
+
+        // Expand collapsed Backup & About sections
+        composeRule.onNodeWithText(s.csvImportCenter).assertDoesNotExist()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_section_backup"))
+        composeRule.onNodeWithTag("settings_section_backup").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(s.csvImportCenter))
+        composeRule.onNodeWithText(s.csvImportCenter).assertIsDisplayed()
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_section_about"))
+        composeRule.onNodeWithTag("settings_section_about").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(s.aboutDescription))
+        composeRule.onNodeWithText(s.aboutDescription).assertIsDisplayed()
+    }
+
+    @Test
+    fun homeDashboardSyncChipAndErrorRetryBannerEnforce48dpTouchTargets() {
+        val s = stringsFor(AppLanguage.EN)
+        var retried = false
+        val state = HisabUiState(
+            strings = s,
+            accounts = sampleAccounts(),
+            accountBalances = mapOf("acc_cash" to 5000000L, "acc_bkash" to 1200000L),
+            liquidBalanceMinor = 6200000L,
+            syncError = s.syncErrorBody,
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                HomeDashboardScreen(
+                    state = state,
+                    onTogglePrivacy = {},
+                    onOpenSettings = {},
+                    onQuickAdd = { _, _, _ -> },
+                    onOpenLedger = {},
+                    onOpenBudgets = {},
+                    onOpenAccounts = {},
+                    onRetrySync = { retried = true },
+                    onEditTransaction = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val minTargetPx = with(composeRule.density) { 48.dp.toPx() }
+        val syncChipBounds = composeRule.onNodeWithTag("home_sync_status_chip").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val safePillBounds = composeRule.onNodeWithTag("safe_to_spend_pill").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(syncChipBounds.width >= minTargetPx - 0.5f && syncChipBounds.height >= minTargetPx - 0.5f)
+        assertTrue(safePillBounds.width >= minTargetPx - 0.5f && safePillBounds.height >= minTargetPx - 0.5f)
+
+        composeRule.onNodeWithTag("home_sync_error_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_sync_retry_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(retried)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun syncStatesAndReducedMotionRenderCleanlyInBanglaOn360dpScreen() {
+        val bn = stringsFor(AppLanguage.BN)
+        val state = HisabUiState(
+            prefs = UserPreferences(
+                language = AppLanguage.BN,
+                themeMode = ThemeMode.DARK,
+                useBanglaDigits = true,
+                reducedMotion = true,
+            ),
+            strings = bn,
+            accounts = sampleAccounts(),
+            accountBalances = mapOf("acc_cash" to 5000000L, "acc_bkash" to 1200000L),
+            liquidBalanceMinor = 6200000L,
+            isSyncing = true,
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, isBangla = true, userReducedMotion = true) {
+                MoreHubScreen(
+                    state = state,
+                    onOpenPlan = {},
+                    onOpenJournal = {},
+                    onOpenAccounts = {},
+                    onOpenRecurring = {},
+                    onOpenSharedSplitter = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("more_sync_summary_card").assertIsDisplayed()
+        composeRule.onNodeWithText(bn.loading).assertIsDisplayed()
+        composeRule.onNodeWithText(bn.navPlan).assertIsDisplayed()
+    }
+
+    @Test
+    fun milestone1And2DesignTokensAndPlaytimeRegularFontAreConfigured() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val playtimeRegular = ResourcesCompat.getFont(context, R.font.playtime_regular)
+        assertNotNull("playtime_regular.ttf must resolve from res/font", playtimeRegular)
+
+        var darkBg = Color.Transparent
+        var darkCard = Color.Transparent
+        var darkBrand = Color.Transparent
+        var darkIncome = Color.Transparent
+        var lightBg = Color.Transparent
+        var lightIncome = Color.Transparent
+        var lightExpense = Color.Transparent
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                val extra = LocalHisabExtraColors.current
+                darkBg = extra.background
+                darkCard = extra.surface
+                darkBrand = extra.brandPrimary
+                darkIncome = extra.income
+            }
+            HisabTheme(themeMode = ThemeMode.LIGHT) {
+                val extra = LocalHisabExtraColors.current
+                lightBg = extra.background
+                lightIncome = extra.income
+                lightExpense = extra.expense
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(DarkBackground, darkBg)
+        assertEquals(Color(0xFF0F172A), darkBg)
+        assertEquals(DarkSurface, darkCard)
+        assertEquals(Color(0xFF192134), darkCard)
+        assertEquals(Color(0xFF1E40AF), darkBrand)
+        assertEquals(Color(0xFF10B981), darkIncome)
+
+        assertEquals(LightBackground, lightBg)
+        assertEquals(Color(0xFFF8FAFC), lightBg)
+        assertEquals(Color(0xFF047857), lightIncome)
+        assertEquals(Color(0xFFDC2626), lightExpense)
+    }
+
+    @Test
+    fun milestone2ComponentsGlassHeroSearchErrorAndChartTableToggleWork() {
+        var searchVal = ""
+        var retried = false
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                androidx.compose.foundation.layout.Column {
+                    HisabHeroGlassCard {
+                        HisabText("Hisab-হিসাব Hero", color = Color.White)
+                        HisabMetricBadge(label = "+৳12,500", tone = MetricTone.INCOME)
+                    }
+                    HisabSearchField(
+                        query = searchVal,
+                        onQueryChange = { searchVal = it },
+                        placeholder = "Search ledger",
+                        clearContentDescription = "Clear",
+                        fieldTestTag = "test_search_field",
+                    )
+                    HisabErrorState(
+                        title = "Sync failed",
+                        message = "Check network",
+                        retryLabel = "Retry",
+                        onRetry = { retried = true },
+                    )
+                    HisabChartContainer(
+                        title = "Category Breakdown",
+                        subtitle = "This month",
+                        tableRows = listOf(
+                            HisabChartTableRow("Food", "৳4,500", "45%", Color(0xFFEF4444)),
+                        ),
+                        toggleContentDescription = "Toggle table view",
+                    ) {
+                        HisabText("Chart canvas view")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Hisab-হিসাব Hero").assertIsDisplayed()
+        composeRule.onNodeWithText("+৳12,500").assertIsDisplayed()
+        composeRule.onNodeWithTag("test_search_field").performTextInput("Bazar")
+        assertEquals("Bazar", searchVal)
+
+        composeRule.onNodeWithText("Retry").performClick()
+        assertTrue(retried)
+
+        composeRule.onNodeWithText("Chart canvas view").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Toggle table view").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Food").assertIsDisplayed()
+        composeRule.onNodeWithText("৳4,500").assertIsDisplayed()
+    }
+
+    @Test
+    fun homeDashboardFiltersByAccountCardAndSwitches7d30dSpendingView() {
+        val s = stringsFor(AppLanguage.EN)
+        val now = System.currentTimeMillis()
+        val txs = listOf(
+            TransactionEntity(
+                id = "tx_home_1",
+                txType = "EXPENSE",
+                amountMinor = 45000L,
+                reportingAmountMinor = 45000L,
+                categoryId = "cat_food",
+                accountId = "acc_cash",
+                txTimestampMillis = now,
+                description = "Grocery Run",
+            ),
+        )
+        val state = HisabUiState(
+            prefs = UserPreferences(language = AppLanguage.EN, themeMode = ThemeMode.DARK),
+            strings = s,
+            accounts = sampleAccounts(),
+            categories = sampleCategories(),
+            transactions = txs,
+            accountBalances = mapOf("acc_cash" to 5000000L, "acc_bkash" to 1200000L),
+            liquidBalanceMinor = 6200000L,
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                HomeDashboardScreen(
+                    state = state,
+                    onTogglePrivacy = {},
+                    onOpenSettings = {},
+                    onQuickAdd = { _, _, _ -> },
+                    onOpenLedger = {},
+                    onOpenBudgets = {},
+                    onOpenAccounts = {},
+                    onEditTransaction = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("৳62,000").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_scroll_list").performScrollToNode(hasTestTag("home_account_card_acc_bkash"))
+        composeRule.onNodeWithTag("home_account_card_acc_bkash").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("home_scroll_list").performScrollToNode(hasTestTag("home_reset_account_filter"))
+        composeRule.onNode(hasText("৳12,000") and hasAnyAncestor(hasTestTag("home_hero_card"))).assertIsDisplayed()
+        composeRule.onNodeWithTag("home_reset_account_filter").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("৳62,000").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("home_scroll_list").performScrollToNode(hasTestTag("home_range_30d"))
+        composeRule.onNodeWithTag("home_range_30d").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(s.monthlyChartTitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun insightsScreenSupportsBarToggleAndAutoFallsBackAboveSixCategories() {
+        val s = stringsFor(AppLanguage.EN)
+        val now = System.currentTimeMillis()
+        val fewTxs = listOf(
+            TransactionEntity(
+                id = "t1",
+                txType = "EXPENSE",
+                amountMinor = 50000L,
+                reportingAmountMinor = 50000L,
+                categoryId = "cat_food",
+                accountId = "acc_cash",
+                txTimestampMillis = now,
+                description = "Lunch",
+            ),
+        )
+        val manyCats = (1..7).map { idx ->
+            CategoryEntity("cat_$idx", "Category $idx", "ক্যাটাগরি $idx", "EXPENSE", "shopping_bag", 0xFF3B82F6)
+        }
+        val manyTxs = (1..7).map { idx ->
+            TransactionEntity(
+                id = "tx_m_$idx",
+                txType = "EXPENSE",
+                amountMinor = idx * 10000L,
+                reportingAmountMinor = idx * 10000L,
+                categoryId = "cat_$idx",
+                accountId = "acc_cash",
+                txTimestampMillis = now,
+                description = "Item $idx",
+            )
+        }
+        val useManyState = androidx.compose.runtime.mutableStateOf(false)
+
+        composeRule.setContent {
+            val isMany = useManyState.value
+            val uiState = HisabUiState(
+                strings = s,
+                accounts = sampleAccounts(),
+                categories = if (isMany) manyCats else sampleCategories(),
+                transactions = if (isMany) manyTxs else fewTxs,
+                accountBalances = mapOf("acc_cash" to 5000000L),
+                ready = true,
+            )
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                InsightsScreen(
+                    state = uiState,
+                    onExportCsv = { "" },
+                    onOpenSplitter = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Toggle Donut -> Bars manually when <= 6 categories
+        composeRule.onNodeWithTag("insights_scroll_list").performScrollToNode(hasTestTag("cat_chart_mode_bars"))
+        composeRule.onNodeWithTag("cat_chart_mode_bars").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(s.categoryComparison).assertIsDisplayed()
+        composeRule.onNodeWithTag("cat_breakdown_row_cat_food").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("insights_scroll_list").performScrollToNode(hasTestTag("donut_selected_detail"))
+        composeRule.onNodeWithTag("donut_selected_detail").assertIsDisplayed()
+
+        // Switch to 7 categories -> automatically forces horizontal Category Comparison bars without Donut toggle
+        useManyState.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("insights_scroll_list").performScrollToNode(hasTestTag("cat_breakdown_row_cat_7"))
+        composeRule.onNodeWithText(s.categoryComparison).assertIsDisplayed()
+        composeRule.onNodeWithTag("cat_chart_mode_donut").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun ledgerAndAccountsRenderBanglaGlassCardsAt360dp() {
+        val bn = stringsFor(AppLanguage.BN)
+        val now = System.currentTimeMillis()
+        val txs = listOf(
+            TransactionEntity(
+                id = "tb1",
+                txType = "EXPENSE",
+                amountMinor = 15000L,
+                reportingAmountMinor = 15000L,
+                categoryId = "cat_food",
+                accountId = "acc_cash",
+                txTimestampMillis = now,
+                description = "দুপুরের খাবার",
+            ),
+        )
+        val state = HisabUiState(
+            prefs = UserPreferences(language = AppLanguage.BN, themeMode = ThemeMode.DARK, useBanglaDigits = true),
+            strings = bn,
+            accounts = sampleAccounts(),
+            categories = sampleCategories(),
+            transactions = txs,
+            accountBalances = mapOf("acc_cash" to 5000000L, "acc_bkash" to 1200000L),
+            liquidBalanceMinor = 6200000L,
+            ready = true,
+        )
+
+        val showAccounts = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, isBangla = true) {
+                if (showAccounts.value) {
+                    AccountsScreen(state = state, onBack = {}, onSaveAccount = {})
+                } else {
+                    LedgerScreen(
+                        state = state,
+                        onEditTransaction = {},
+                        onDeleteTransaction = {},
+                        onDuplicateTransaction = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("ledger_search_input").assertIsDisplayed()
+        composeRule.onNodeWithText("দুপুরের খাবার").assertIsDisplayed()
+
+        showAccounts.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("৳৬২,০০০").assertIsDisplayed()
+        composeRule.onNodeWithText("Cash Wallet").assertIsDisplayed()
+    }
+
+    @Test
+    fun staggeredRevealAndDirectionalTransitionsHonorNormalAndReducedMotion() {
+        val reducedState = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, userReducedMotion = reducedState.value) {
+                HisabHeroGlassCard {
+                    HisabStaggeredReveal(index = 2) {
+                        HisabText("Animated Section Content")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Animated Section Content").assertIsDisplayed()
+
+        reducedState.value = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Animated Section Content").assertIsDisplayed()
+
+        assertNotNull(HisabMotion.tabDirectionalTransition(forward = true, reduced = false))
+        assertNotNull(HisabMotion.tabDirectionalTransition(forward = false, reduced = true))
+        assertNotNull(HisabMotion.rootStageTransition(reduced = false))
+        assertNotNull(HisabMotion.rootStageTransition(reduced = true))
+        assertNotNull(HisabMotion.popConfirmEnter(reduced = false))
+        assertNotNull(HisabMotion.bouncySpringOrSnap(reduced = false))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-xhdpi")
+    fun bottomBarAnimatesSheetOpenStateWithoutOverlap() {
+        val en = stringsFor(AppLanguage.EN)
+        val labels = mapOf(
+            HisabTab.HOME to en.navHome,
+            HisabTab.LEDGER to en.navLedger,
+            HisabTab.INSIGHTS to en.navInsights,
+            HisabTab.MORE to en.navMore,
+        )
+        val sheetOpenState = androidx.compose.runtime.mutableStateOf(false)
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK) {
+                HisabBottomBar(
+                    currentTab = HisabTab.LEDGER,
+                    tabLabels = labels,
+                    addContentDescription = en.newTransaction,
+                    sheetOpen = sheetOpenState.value,
+                    onSelectTab = {},
+                    onAddClick = { sheetOpenState.value = !sheetOpenState.value },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("fab_quick_add").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertTrue(sheetOpenState.value)
+
+        val ledgerBounds = composeRule.onNodeWithTag("nav_ledger").fetchSemanticsNode().boundsInRoot
+        val fabBounds = composeRule.onNodeWithTag("fab_quick_add").fetchSemanticsNode().boundsInRoot
+        val insightsBounds = composeRule.onNodeWithTag("nav_insights").fetchSemanticsNode().boundsInRoot
+        assertTrue(ledgerBounds.right <= fabBounds.left + 0.5f)
+        assertTrue(fabBounds.right <= insightsBounds.left + 0.5f)
+    }
+
+    @Test
+    fun settingsPinDialogMasksInputAndValidatesFourDigitsInBangla() {
+        val bn = stringsFor(AppLanguage.BN)
+        var savedPin: String? = null
+        val state = HisabUiState(
+            prefs = UserPreferences(
+                language = AppLanguage.BN,
+                pinHash = "existing_hash",
+                pinSalt = "existing_salt",
+            ),
+            strings = bn,
+            accounts = sampleAccounts(),
+            ready = true,
+        )
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, isBangla = true) {
+                SettingsScreen(
+                    state = state,
+                    onBack = {},
+                    onLanguageChange = {},
+                    onCurrencyChange = {},
+                    onThemeModeChange = {},
+                    onAccentChange = {},
+                    onBanglaDigitsChange = {},
+                    onPrivacyModeChange = {},
+                    onSetPin = { savedPin = it },
+                    onRemovePin = {},
+                    onSaveAccount = {},
+                    onGoogleSignedIn = {},
+                    onSignOutComplete = {},
+                    onSyncNow = {},
+                    onDeleteAllData = {},
+                    onImportCsv = { _, _ -> },
+                    onExportJsonBackup = { "" },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("settings_set_pin_button"))
+        composeRule.onNodeWithText(bn.changePin).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_set_pin_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify masked PasswordVisualTransformation semantics on PIN field
+        composeRule.onNodeWithTag("settings_pin_input")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+
+        // Submitting fewer than 4 digits reveals localized inline validation error
+        composeRule.onNodeWithTag("settings_pin_input").performTextInput("48")
+        composeRule.onNodeWithTag("settings_pin_save_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.pinFourDigitsError).assertIsDisplayed()
+
+        // Complete 4 digits and save
+        composeRule.onNodeWithTag("settings_pin_input").performTextInput("29")
+        composeRule.onNodeWithTag("settings_pin_save_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals("4829", savedPin)
+    }
+
+    @Test
+    fun accountsJournalAndSplitterShowInlineValidationAndBanglaCopy() {
+        val bn = stringsFor(AppLanguage.BN)
+        val state = HisabUiState(
+            prefs = UserPreferences(language = AppLanguage.BN, useBanglaDigits = true),
+            strings = bn,
+            accounts = sampleAccounts(),
+            ready = true,
+        )
+        val screenMode = androidx.compose.runtime.mutableIntStateOf(0)
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, isBangla = true, userReducedMotion = true) {
+                when (screenMode.intValue) {
+                    0 -> AccountsScreen(state = state, onBack = {}, onSaveAccount = {})
+                    1 -> JournalScreen(state = state, onBack = {}, onSaveEntry = {}, onDeleteEntry = {})
+                    else -> SharedSplitterScreen(state = state, onBack = {})
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Accounts: blank name shows inline error
+        composeRule.onNodeWithTag("add_account_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("save_account_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.accountNameRequired).assertIsDisplayed()
+
+        // Journal: empty entry shows inline error
+        screenMode.intValue = 1
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("new_journal_entry_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("journal_save_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.journalContentRequired).assertIsDisplayed()
+
+        // Shared Splitter: renders Bangla copy, empty hint, validation, and calculated transfer
+        screenMode.intValue = 2
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.splitterEmptyHint).assertIsDisplayed()
+        composeRule.onNodeWithTag("splitter_add_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.membersRequiredError).assertIsDisplayed()
+        composeRule.onNodeWithText(bn.invalidAmount).assertIsDisplayed()
+
+        composeRule.onNodeWithTag("splitter_members_input").performTextInput("Rafi, Nadia")
+        composeRule.onNodeWithTag("splitter_amount_input").performTextInput("600")
+        composeRule.onNodeWithTag("splitter_add_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(bn.formatPaidByMembers("Rafi", 2, useBanglaDigits = true)).assertIsDisplayed()
+    }
+
+    @Test
+    fun preferencesRepositoryUsesPbkdf2AndSupportsLegacyPinAndRoomMigration() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val prefsRepo = PreferencesRepository(context)
+
+        prefsRepo.setPin("4829")
+        val updated = prefsRepo.preferences.first()
+        assertTrue("Stored PIN hash must use PBKDF2 prefix", updated.pinHash?.startsWith("pbkdf2\$10000\$") == true)
+        assertTrue(prefsRepo.verifyPin("4829", updated))
+        assertFalse(prefsRepo.verifyPin("0000", updated))
+        assertFalse(prefsRepo.verifyPin("482", updated))
+
+        // Verify legacy v1 SHA-256 hash compatibility
+        val salt = "abc123salt"
+        val legacyDigest = MessageDigest.getInstance("SHA-256")
+            .digest("$salt:1357".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val legacyPrefs = UserPreferences(pinSalt = salt, pinHash = legacyDigest)
+        assertTrue(prefsRepo.verifyPin("1357", legacyPrefs))
+        assertFalse(prefsRepo.verifyPin("9999", legacyPrefs))
+
+        // Verify Room v1 -> v2 migration preserves tables & creates covering indices
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(null) // in-memory SQLite
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE IF NOT EXISTS transactions (id TEXT PRIMARY KEY NOT NULL, txTimestampMillis INTEGER NOT NULL, accountId TEXT NOT NULL, categoryId TEXT)")
+                    db.execSQL("CREATE TABLE IF NOT EXISTS budgets (id TEXT PRIMARY KEY NOT NULL, categoryId TEXT)")
+                    db.execSQL("CREATE TABLE IF NOT EXISTS recurring_bills (id TEXT PRIMARY KEY NOT NULL, nextDueMillis INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE IF NOT EXISTS journal_entries (id TEXT PRIMARY KEY NOT NULL, entryDateMillis INTEGER NOT NULL)")
+                    db.execSQL("INSERT INTO transactions (id, txTimestampMillis, accountId, categoryId) VALUES ('t1', 1000, 'acc_cash', 'cat_food')")
+                }
+
+                override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            })
+            .build()
+        FrameworkSQLiteOpenHelperFactory().create(config).writableDatabase.use { sqliteDb ->
+            HisabDatabase.MIGRATION_1_2.migrate(sqliteDb)
+            sqliteDb.query("SELECT id FROM transactions WHERE id = 't1'").use { cursor ->
+                assertTrue("Existing transaction row must survive migration", cursor.moveToFirst())
+                assertEquals("t1", cursor.getString(0))
+            }
+            sqliteDb.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'transactions'").use { cursor ->
+                val indices = mutableListOf<String>()
+                while (cursor.moveToNext()) indices.add(cursor.getString(0))
+                assertTrue(indices.contains("index_transactions_txTimestampMillis"))
+                assertTrue(indices.contains("index_transactions_accountId"))
+                assertTrue(indices.contains("index_transactions_categoryId"))
+            }
+        }
     }
 }

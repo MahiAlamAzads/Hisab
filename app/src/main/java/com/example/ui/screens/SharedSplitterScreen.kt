@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -28,7 +30,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +37,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.core.MoneyMath
 import com.example.core.SharedExpense
@@ -45,10 +48,13 @@ import com.example.ui.HisabUiState
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabIconActionButton
 import com.example.ui.components.HisabPrimaryButton
+import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabText
 import com.example.ui.components.MoneyText
+import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalReducedMotion
 import java.util.UUID
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -61,6 +67,7 @@ fun SharedSplitterScreen(
 
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
 
@@ -71,13 +78,16 @@ fun SharedSplitterScreen(
     var payer by remember(members) { mutableStateOf(members.firstOrNull().orEmpty()) }
     var amountText by remember { mutableStateOf("") }
     var title by remember { mutableStateOf("") }
+    var showMembersError by remember { mutableStateOf(false) }
+    var showAmountError by remember { mutableStateOf(false) }
     var expenses by remember { mutableStateOf(listOf<SharedExpense>()) }
     val transfers = remember(expenses) { SmartSettlementEngine.calculate(expenses) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(extra.background),
+            .background(extra.background)
+            .testTag("shared_splitter_screen"),
         contentPadding = PaddingValues(
             start = HisabSpacing.screenHorizontal,
             end = HisabSpacing.screenHorizontal,
@@ -93,6 +103,7 @@ fun SharedSplitterScreen(
                     contentDescription = s.back,
                     onClick = onBack,
                     tint = extra.textPrimary,
+                    modifier = Modifier.testTag("splitter_back_button"),
                 )
                 Spacer(Modifier.width(4.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -112,7 +123,8 @@ fun SharedSplitterScreen(
         }
 
         item {
-            HisabCard {
+            HisabStaggeredReveal(index = 0) {
+            HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.GroupAdd, null, tint = extra.primary, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -121,23 +133,32 @@ fun SharedSplitterScreen(
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = membersText,
-                    onValueChange = { membersText = it },
-                    label = { Text("Members (comma separated)") },
-                    placeholder = { Text("e.g. Rafi, Nadia") },
+                    onValueChange = {
+                        membersText = it
+                        if (showMembersError && it.isNotBlank()) showMembersError = false
+                    },
+                    label = { HisabText(s.membersLabel, style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { HisabText(s.membersPlaceholder, style = MaterialTheme.typography.bodySmall) },
                     singleLine = true,
+                    isError = showMembersError,
+                    supportingText = if (showMembersError) {
+                        { HisabText(s.membersRequiredError, style = MaterialTheme.typography.labelSmall, color = extra.expense) }
+                    } else null,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("splitter_members_input"),
                 )
                 if (members.isNotEmpty()) {
                     Spacer(Modifier.height(10.dp))
-                    HisabText("Paid by", style = MaterialTheme.typography.labelMedium, color = extra.textSecondary)
+                    HisabText(s.paidByLabel, style = MaterialTheme.typography.labelMedium, color = extra.textSecondary)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         members.forEach { m ->
                             FilterChip(
                                 selected = payer == m,
                                 onClick = { payer = m },
-                                label = { Text(m) },
+                                label = { HisabText(m, style = MaterialTheme.typography.labelMedium) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -147,16 +168,26 @@ fun SharedSplitterScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
                         value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text(s.amount) },
+                        onValueChange = {
+                            amountText = it
+                            if (showAmountError) showAmountError = false
+                        },
+                        label = { HisabText(s.amount, style = MaterialTheme.typography.bodySmall) },
                         singleLine = true,
+                        isError = showAmountError,
+                        supportingText = if (showAmountError) {
+                            { HisabText(s.invalidAmount, style = MaterialTheme.typography.labelSmall, color = extra.expense) }
+                        } else null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("splitter_amount_input"),
                     )
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
-                        label = { Text(s.description) },
+                        label = { HisabText(s.description, style = MaterialTheme.typography.bodySmall) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1.2f),
@@ -166,28 +197,52 @@ fun SharedSplitterScreen(
                 HisabPrimaryButton(
                     text = s.addMemberExpense,
                     onClick = {
-                        val minor = MoneyMath.parseToMinorUnits(amountText) ?: return@HisabPrimaryButton
-                        if (members.isEmpty() || minor <= 0L || payer.isBlank()) return@HisabPrimaryButton
+                        val minor = MoneyMath.parseToMinorUnits(amountText)
+                        val missingMembers = members.isEmpty() || payer.isBlank()
+                        val badAmount = minor == null || minor <= 0L
+                        showMembersError = missingMembers
+                        showAmountError = badAmount
+                        if (missingMembers || badAmount) return@HisabPrimaryButton
+
                         expenses = expenses + SharedExpense(
                             id = UUID.randomUUID().toString(),
-                            title = title.ifBlank { "Shared expense" },
+                            title = title.trim().ifBlank { s.sharedExpenseDefaultTitle },
                             paidBy = payer,
-                            amountMinor = minor,
+                            amountMinor = minor!!,
                             participants = members,
                         )
                         amountText = ""
                         title = ""
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("splitter_add_button"),
                 )
+            }
             }
         }
 
-        if (expenses.isNotEmpty()) {
-            item {
+        if (expenses.isEmpty()) {
+            item(key = "splitter_empty_hint") {
+                HisabStaggeredReveal(index = 1) {
+                    HisabCard {
+                        HisabText(
+                            text = s.splitterEmptyHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.textSecondary,
+                        )
+                    }
+                }
+            }
+        } else {
+            item(key = "settlement_plan_card") {
+                HisabStaggeredReveal(index = 1) {
                 HisabCard(
                     containerColor = extra.incomeSoft,
                     borderColor = extra.income.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .animateItem()
+                        .animateContentSize(HisabMotion.intSizeTween(reduced)),
                 ) {
                     HisabText(s.settlementPlan, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
                     Spacer(Modifier.height(8.dp))
@@ -219,10 +274,14 @@ fun SharedSplitterScreen(
                         }
                     }
                 }
+                }
             }
 
             items(expenses, key = { it.id }) { exp ->
-                HisabCard(contentPadding = 14.dp) {
+                HisabCard(
+                    contentPadding = 14.dp,
+                    modifier = Modifier.animateItem(),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -231,7 +290,7 @@ fun SharedSplitterScreen(
                         Column(Modifier.weight(1f)) {
                             HisabText(exp.title, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
                             HisabText(
-                                text = "Paid by ${exp.paidBy} · ${exp.participants.size} members",
+                                text = s.formatPaidByMembers(exp.paidBy, exp.participants.size, bnDigits),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = extra.textSecondary,
                             )

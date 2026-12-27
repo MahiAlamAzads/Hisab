@@ -3,10 +3,16 @@ package com.example.ui.security
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.i18n.HisabStrings
 import com.example.ui.components.HisabPrimaryButton
+import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabText
 import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.HisabMotion
@@ -131,6 +138,22 @@ fun PinLockScreen(
         }
     }
 
+    val badgePulse = if (reduced) {
+        1f
+    } else {
+        val inf = rememberInfiniteTransition(label = "lock_badge_pulse")
+        val p by inf.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.18f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "lock_badge_scale",
+        )
+        p
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -139,18 +162,32 @@ fun PinLockScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            modifier = Modifier.size(64.dp),
-            shape = CircleShape,
-            color = extra.primarySoft,
-        ) {
+        HisabStaggeredReveal(index = 0) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = if (biometricEnabled && !hasPinLock) Icons.Outlined.Fingerprint else Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = extra.primary,
-                    modifier = Modifier.size(30.dp),
-                )
+                if (biometricEnabled && !reduced) {
+                    Box(
+                        modifier = Modifier
+                            .size(72.dp)
+                            .scale(badgePulse)
+                            .clip(CircleShape)
+                            .border(1.5.dp, extra.primary.copy(alpha = 0.22f), CircleShape),
+                    )
+                }
+                Surface(
+                    modifier = Modifier.size(68.dp),
+                    shape = CircleShape,
+                    color = extra.primarySoft,
+                    border = BorderStroke(1.dp, extra.primary.copy(alpha = 0.35f)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (biometricEnabled && !hasPinLock) Icons.Outlined.Fingerprint else Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = extra.primary,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                }
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -202,8 +239,8 @@ fun PinLockScreen(
                 repeat(4) { i ->
                     val filled = i < entered.length
                     val dotScale by animateFloatAsState(
-                        targetValue = if (filled && !reduced) 1.18f else 1f,
-                        animationSpec = HisabMotion.stateSpringOrSnap(reduced),
+                        targetValue = if (filled && !reduced) 1.24f else 1f,
+                        animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
                         label = "pin_dot_scale",
                     )
                     val dotColor by animateColorAsState(
@@ -248,10 +285,12 @@ fun PinLockScreen(
                 listOf("4", "5", "6"),
                 listOf("7", "8", "9"),
             )
-            rows.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    row.forEach { digit ->
-                        PinKey(label = digit) { handleDigit(digit) }
+            rows.forEachIndexed { rowIdx, row ->
+                HisabStaggeredReveal(index = rowIdx + 1) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        row.forEach { digit ->
+                            PinKey(label = digit) { handleDigit(digit) }
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -313,8 +352,8 @@ private fun PinKey(label: String, onClick: () -> Unit) {
         onClick = onClick,
         interactionSource = interaction,
         shape = CircleShape,
-        color = extra.surface,
-        border = BorderStroke(1.dp, extra.border),
+        color = if (extra.isDark) extra.elevated else extra.surface,
+        border = BorderStroke(1.dp, extra.glassBorder),
         modifier = Modifier
             .size(68.dp)
             .scale(scale)

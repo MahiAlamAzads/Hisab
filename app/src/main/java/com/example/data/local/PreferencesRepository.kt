@@ -4,14 +4,23 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.i18n.AppLanguage
+import com.example.monetization.RewardHistoryCodec
+import com.example.monetization.RewardHistoryEntry
+import com.example.monetization.RewardItemType
+import com.example.monetization.RewardUnlockOutcome
 import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.HisabFontId
+import com.example.ui.theme.HisabThemeId
 import com.example.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 private val Context.hisabPrefsStore by preferencesDataStore(name = "hisab_preferences")
 
@@ -22,6 +31,12 @@ data class UserPreferences(
     val defaultCurrency: String = "BDT",
     val themeMode: ThemeMode = ThemeMode.DARK,
     val accentPreset: AccentPreset = AccentPreset.ELECTRIC,
+    val appliedThemeId: HisabThemeId = HisabThemeId.HISAB_DEFAULT,
+    val unlockedThemeIds: Set<String> = setOf(HisabThemeId.HISAB_DEFAULT.key),
+    val selectedFontId: HisabFontId = HisabFontId.DEFAULT_CLASSIC,
+    val unlockedFontIds: Set<String> = setOf(HisabFontId.DEFAULT_CLASSIC.key),
+    val rewardHistory: List<RewardHistoryEntry> = emptyList(),
+    val processedRewardIds: Set<String> = emptySet(),
     val useBanglaDigits: Boolean = false,
     val privacyMode: Boolean = false,
     val zeroBasedBudgeting: Boolean = false,
@@ -31,8 +46,11 @@ data class UserPreferences(
     val pinSalt: String? = null,
     val lastUsedAccountId: String? = null,
     val lastUsedCategoryId: String? = null,
+    val favoriteIds: Set<String> = emptySet(),
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
+    fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
+    fun isFontUnlocked(id: HisabFontId): Boolean = !id.requiresRewardUnlock || id.key in unlockedFontIds
 }
 
 class PreferencesRepository(private val context: Context) {
@@ -43,6 +61,12 @@ class PreferencesRepository(private val context: Context) {
         val CURRENCY = stringPreferencesKey("currency")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ACCENT = stringPreferencesKey("accent")
+        val APPLIED_THEME_ID = stringPreferencesKey("applied_theme_id")
+        val UNLOCKED_THEME_IDS = stringSetPreferencesKey("unlocked_theme_ids")
+        val SELECTED_FONT_ID = stringPreferencesKey("selected_font_id")
+        val UNLOCKED_FONT_IDS = stringSetPreferencesKey("unlocked_font_ids")
+        val REWARD_HISTORY_JSON = stringPreferencesKey("reward_history_json")
+        val PROCESSED_REWARD_IDS = stringSetPreferencesKey("processed_reward_ids")
         val BANGLA_DIGITS = booleanPreferencesKey("bangla_digits")
         val PRIVACY_MODE = booleanPreferencesKey("privacy_mode")
         val ZERO_BASED = booleanPreferencesKey("zero_based")
@@ -52,12 +76,27 @@ class PreferencesRepository(private val context: Context) {
         val PIN_SALT = stringPreferencesKey("pin_salt")
         val LAST_ACCOUNT = stringPreferencesKey("last_account_id")
         val LAST_CATEGORY = stringPreferencesKey("last_category_id")
+        val FAVORITE_IDS = stringSetPreferencesKey("favorite_ids")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
         val lang = if (prefs[Keys.LANGUAGE] == "bn") AppLanguage.BN else AppLanguage.EN
         val theme = ThemeMode.entries.firstOrNull { it.key == prefs[Keys.THEME_MODE] } ?: ThemeMode.DARK
         val accent = AccentPreset.entries.firstOrNull { it.key == prefs[Keys.ACCENT] } ?: AccentPreset.ELECTRIC
+        val unlockedThemes = (prefs[Keys.UNLOCKED_THEME_IDS] ?: emptySet()) + HisabThemeId.HISAB_DEFAULT.key
+        val appliedThemeRaw = HisabThemeId.fromKey(prefs[Keys.APPLIED_THEME_ID])
+        val appliedTheme = if (!appliedThemeRaw.requiresRewardUnlock || appliedThemeRaw.key in unlockedThemes) {
+            appliedThemeRaw
+        } else {
+            HisabThemeId.HISAB_DEFAULT
+        }
+        val unlockedFonts = (prefs[Keys.UNLOCKED_FONT_IDS] ?: emptySet()) + HisabFontId.DEFAULT_CLASSIC.key
+        val selectedFontRaw = HisabFontId.fromKey(prefs[Keys.SELECTED_FONT_ID])
+        val selectedFont = if (!selectedFontRaw.requiresRewardUnlock || selectedFontRaw.key in unlockedFonts) {
+            selectedFontRaw
+        } else {
+            HisabFontId.DEFAULT_CLASSIC
+        }
         UserPreferences(
             onboardingCompleted = prefs[Keys.ONBOARDING_DONE] ?: false,
             guestModeEnabled = prefs[Keys.GUEST_MODE] ?: false,
@@ -65,6 +104,12 @@ class PreferencesRepository(private val context: Context) {
             defaultCurrency = prefs[Keys.CURRENCY] ?: "BDT",
             themeMode = theme,
             accentPreset = accent,
+            appliedThemeId = appliedTheme,
+            unlockedThemeIds = unlockedThemes,
+            selectedFontId = selectedFont,
+            unlockedFontIds = unlockedFonts,
+            rewardHistory = RewardHistoryCodec.decode(prefs[Keys.REWARD_HISTORY_JSON]),
+            processedRewardIds = prefs[Keys.PROCESSED_REWARD_IDS] ?: emptySet(),
             useBanglaDigits = prefs[Keys.BANGLA_DIGITS] ?: (lang == AppLanguage.BN),
             privacyMode = prefs[Keys.PRIVACY_MODE] ?: false,
             zeroBasedBudgeting = prefs[Keys.ZERO_BASED] ?: false,
@@ -74,6 +119,7 @@ class PreferencesRepository(private val context: Context) {
             pinSalt = prefs[Keys.PIN_SALT],
             lastUsedAccountId = prefs[Keys.LAST_ACCOUNT],
             lastUsedCategoryId = prefs[Keys.LAST_CATEGORY],
+            favoriteIds = prefs[Keys.FAVORITE_IDS] ?: emptySet(),
         )
     }
 
@@ -96,6 +142,123 @@ class PreferencesRepository(private val context: Context) {
         context.hisabPrefsStore.edit { it[Keys.ACCENT] = preset.key }
     }
 
+    suspend fun setAppliedTheme(themeId: HisabThemeId): Boolean {
+        var applied = false
+        context.hisabPrefsStore.edit { prefs ->
+            val unlocked = (prefs[Keys.UNLOCKED_THEME_IDS] ?: emptySet()) + HisabThemeId.HISAB_DEFAULT.key
+            if (!themeId.requiresRewardUnlock || themeId.key in unlocked) {
+                prefs[Keys.APPLIED_THEME_ID] = themeId.key
+                applied = true
+            }
+        }
+        return applied
+    }
+
+    suspend fun setSelectedFont(fontId: HisabFontId): Boolean {
+        var applied = false
+        context.hisabPrefsStore.edit { prefs ->
+            val unlocked = (prefs[Keys.UNLOCKED_FONT_IDS] ?: emptySet()) + HisabFontId.DEFAULT_CLASSIC.key
+            if (!fontId.requiresRewardUnlock || fontId.key in unlocked) {
+                prefs[Keys.SELECTED_FONT_ID] = fontId.key
+                applied = true
+            }
+        }
+        return applied
+    }
+
+    suspend fun resetAppearanceToDefault() {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs[Keys.APPLIED_THEME_ID] = HisabThemeId.HISAB_DEFAULT.key
+            prefs[Keys.SELECTED_FONT_ID] = HisabFontId.DEFAULT_CLASSIC.key
+            prefs[Keys.ACCENT] = AccentPreset.ELECTRIC.key
+        }
+    }
+
+    /**
+     * Atomically records a verified reward unlock while enforcing strict idempotency on [eventId].
+     * Duplicate callbacks with the same eventId never create duplicate history entries.
+     */
+    suspend fun grantRewardUnlock(
+        eventId: String,
+        itemType: RewardItemType,
+        itemId: String,
+        itemLabel: String,
+        source: String,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ): RewardUnlockOutcome {
+        if (eventId.isBlank() || itemId.isBlank()) {
+            return RewardUnlockOutcome.Failed("Invalid reward payload.")
+        }
+        var outcome: RewardUnlockOutcome = RewardUnlockOutcome.Failed("Unlock skipped.")
+        context.hisabPrefsStore.edit { prefs ->
+            val processed = prefs[Keys.PROCESSED_REWARD_IDS] ?: emptySet()
+            if (eventId in processed) {
+                outcome = RewardUnlockOutcome.DuplicateIgnored(eventId)
+                return@edit
+            }
+            when (itemType) {
+                RewardItemType.THEME -> {
+                    val unlocked = (prefs[Keys.UNLOCKED_THEME_IDS] ?: emptySet()) + HisabThemeId.HISAB_DEFAULT.key + itemId
+                    prefs[Keys.UNLOCKED_THEME_IDS] = unlocked
+                }
+                RewardItemType.FONT -> {
+                    val unlocked = (prefs[Keys.UNLOCKED_FONT_IDS] ?: emptySet()) + HisabFontId.DEFAULT_CLASSIC.key + itemId
+                    prefs[Keys.UNLOCKED_FONT_IDS] = unlocked
+                }
+            }
+            val entry = RewardHistoryEntry(
+                eventId = eventId,
+                itemType = itemType,
+                itemId = itemId,
+                itemLabel = itemLabel,
+                source = source,
+                timestampMillis = timestampMillis,
+            )
+            val existingHistory = RewardHistoryCodec.decode(prefs[Keys.REWARD_HISTORY_JSON])
+            prefs[Keys.REWARD_HISTORY_JSON] = RewardHistoryCodec.encode(listOf(entry) + existingHistory)
+            prefs[Keys.PROCESSED_REWARD_IDS] = (processed + eventId).take(200).toSet()
+            outcome = RewardUnlockOutcome.Granted(entry)
+        }
+        return outcome
+    }
+
+    /**
+     * Safely merges cloud appearance preferences without ever removing local unlocks or touching
+     * financial data.
+     */
+    suspend fun mergeCloudAppearance(
+        remoteAppliedThemeId: String?,
+        remoteUnlockedThemes: Set<String>,
+        remoteSelectedFontId: String?,
+        remoteUnlockedFonts: Set<String>,
+    ) {
+        context.hisabPrefsStore.edit { prefs ->
+            val mergedThemes = (prefs[Keys.UNLOCKED_THEME_IDS] ?: emptySet()) +
+                remoteUnlockedThemes.filter { k -> HisabThemeId.entries.any { it.key == k } } +
+                HisabThemeId.HISAB_DEFAULT.key
+            val mergedFonts = (prefs[Keys.UNLOCKED_FONT_IDS] ?: emptySet()) +
+                remoteUnlockedFonts.filter { k -> HisabFontId.entries.any { it.key == k } } +
+                HisabFontId.DEFAULT_CLASSIC.key
+            prefs[Keys.UNLOCKED_THEME_IDS] = mergedThemes
+            prefs[Keys.UNLOCKED_FONT_IDS] = mergedFonts
+
+            val localTheme = prefs[Keys.APPLIED_THEME_ID]
+            if (localTheme.isNullOrBlank() && !remoteAppliedThemeId.isNullOrBlank()) {
+                val candidate = HisabThemeId.fromKey(remoteAppliedThemeId)
+                if (!candidate.requiresRewardUnlock || candidate.key in mergedThemes) {
+                    prefs[Keys.APPLIED_THEME_ID] = candidate.key
+                }
+            }
+            val localFont = prefs[Keys.SELECTED_FONT_ID]
+            if (localFont.isNullOrBlank() && !remoteSelectedFontId.isNullOrBlank()) {
+                val candidate = HisabFontId.fromKey(remoteSelectedFontId)
+                if (!candidate.requiresRewardUnlock || candidate.key in mergedFonts) {
+                    prefs[Keys.SELECTED_FONT_ID] = candidate.key
+                }
+            }
+        }
+    }
+
     suspend fun setBanglaDigits(enabled: Boolean) {
         context.hisabPrefsStore.edit { it[Keys.BANGLA_DIGITS] = enabled }
     }
@@ -114,6 +277,13 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setBiometricLock(enabled: Boolean) {
         context.hisabPrefsStore.edit { it[Keys.BIOMETRIC_LOCK] = enabled }
+    }
+
+    suspend fun toggleFavoriteId(id: String) {
+        context.hisabPrefsStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_IDS] ?: emptySet()
+            prefs[Keys.FAVORITE_IDS] = if (id in current) current - id else current + id
+        }
     }
 
     suspend fun rememberLastEntryDefaults(accountId: String, categoryId: String?) {
@@ -135,9 +305,11 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setPin(pin: String) {
+        val cleaned = pin.filter { it.isDigit() }
+        require(cleaned.length == 4) { "PIN must contain exactly 4 digits" }
         val saltBytes = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val salt = saltBytes.joinToString("") { "%02x".format(it) }
-        val hash = hashPin(pin, salt)
+        val hash = hashPinPbkdf2(cleaned, salt)
         context.hisabPrefsStore.edit {
             it[Keys.PIN_SALT] = salt
             it[Keys.PIN_HASH] = hash
@@ -152,14 +324,38 @@ class PreferencesRepository(private val context: Context) {
     }
 
     fun verifyPin(pin: String, prefs: UserPreferences): Boolean {
+        if (pin.length != 4 || !pin.all { it.isDigit() }) return false
         val salt = prefs.pinSalt ?: return false
         val expected = prefs.pinHash ?: return false
-        return MessageDigest.isEqual(hashPin(pin, salt).toByteArray(), expected.toByteArray())
+        val candidate = if (expected.startsWith(PBKDF2_PREFIX)) {
+            hashPinPbkdf2(pin, salt)
+        } else {
+            // Backwards-compatible verification for v1 single-round SHA-256 hashes
+            hashPinLegacySha256(pin, salt)
+        }
+        return MessageDigest.isEqual(candidate.toByteArray(Charsets.UTF_8), expected.toByteArray(Charsets.UTF_8))
     }
 
-    private fun hashPin(pin: String, salt: String): String {
+    /**
+     * Stretches the 4-digit PIN with PBKDF2-HMAC-SHA256 (10,000 iterations) so offline
+     * brute-force attempts against DataStore snapshots are computationally expensive.
+     */
+    private fun hashPinPbkdf2(pin: String, salt: String): String {
+        val spec = PBEKeySpec(pin.toCharArray(), salt.toByteArray(Charsets.UTF_8), PBKDF2_ITERATIONS, 256)
+        val key = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        spec.clearPassword()
+        val hex = key.joinToString("") { "%02x".format(it) }
+        return "$PBKDF2_PREFIX$hex"
+    }
+
+    private fun hashPinLegacySha256(pin: String, salt: String): String {
         val md = MessageDigest.getInstance("SHA-256")
         val digest = md.digest("$salt:$pin".toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private companion object {
+        const val PBKDF2_ITERATIONS = 10_000
+        const val PBKDF2_PREFIX = "pbkdf2\$10000\$"
     }
 }

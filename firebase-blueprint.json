@@ -10,6 +10,10 @@
         "languageCode": { "type": "string", "enum": ["en", "bn"] },
         "defaultCurrency": { "type": "string", "description": "ISO currency code e.g. BDT" },
         "themeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "appliedThemeId": { "type": "string", "enum": ["hisab_default", "carbon_lime", "lavender_dream", "night_orchid", "oat_terracotta", "charcoal_ember"] },
+        "selectedFontId": { "type": "string", "enum": ["default", "inter_clean", "modern_bengali", "fintech_geometric", "editorial_minimal", "tillana_journal", "architects_note", "short_stack", "kavivanar_script", "pompiere_display", "hand_brush", "redressed_classic"] },
+        "unlockedThemeIds": { "type": "array", "items": { "type": "string" } },
+        "unlockedFontIds": { "type": "array", "items": { "type": "string" } },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },

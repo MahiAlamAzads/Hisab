@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -131,4 +132,28 @@ interface HisabDao {
 
     @Query("DELETE FROM journal_entries")
     suspend fun clearJournal()
+
+    @Transaction
+    suspend fun seedDefaultsIfEmpty(
+        categories: List<CategoryEntity>,
+        accounts: List<AccountEntity>,
+    ) {
+        if (getAllCategoriesOnce().isEmpty()) {
+            upsertCategories(categories)
+        }
+        if (getAllAccountsOnce().isEmpty()) {
+            upsertAccounts(accounts)
+        }
+    }
+
+    @Transaction
+    suspend fun clearAllUserTables() {
+        clearTransactions()
+        clearAccounts()
+        clearBudgets()
+        clearDebts()
+        clearBills()
+        clearGoals()
+        clearJournal()
+    }
 }

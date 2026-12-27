@@ -37,6 +37,10 @@ service cloud.firestore {
         data.languageCode in ['en', 'bn'] &&
         data.defaultCurrency is string && data.defaultCurrency.size() >= 3 && data.defaultCurrency.size() <= 5 &&
         data.themeMode in ['system', 'light', 'dark'] &&
+        (!('appliedThemeId' in data) || (data.appliedThemeId is string && data.appliedThemeId in ['hisab_default', 'carbon_lime', 'lavender_dream', 'night_orchid', 'oat_terracotta', 'charcoal_ember'])) &&
+        (!('selectedFontId' in data) || (data.selectedFontId is string && data.selectedFontId in ['default', 'inter_clean', 'modern_bengali', 'fintech_geometric', 'editorial_minimal', 'tillana_journal', 'architects_note', 'short_stack', 'kavivanar_script', 'pompiere_display', 'hand_brush', 'redressed_classic'])) &&
+        (!('unlockedThemeIds' in data) || (data.unlockedThemeIds is list && data.unlockedThemeIds.size() <= 20)) &&
+        (!('unlockedFontIds' in data) || (data.unlockedFontIds is list && data.unlockedFontIds.size() <= 20)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -101,14 +105,14 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().keys().hasAll(['userId', 'languageCode', 'defaultCurrency', 'themeMode', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming(), userId);
       allow update: if isOwner(userId) &&
         isValidId(userId) &&
         isValidUserProfile(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /accounts/{accountId} {

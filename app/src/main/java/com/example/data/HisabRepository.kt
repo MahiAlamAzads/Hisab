@@ -35,12 +35,10 @@ class HisabRepository(
     val journal: Flow<List<JournalEntryEntity>> = dao.observeJournal()
 
     suspend fun ensureSeeded(currency: String = "BDT", startingAccountType: String = "CASH") {
-        if (dao.getAllCategoriesOnce().isEmpty()) {
-            dao.upsertCategories(DefaultSeedData.defaultCategories())
-        }
-        if (dao.getAllAccountsOnce().isEmpty()) {
-            dao.upsertAccounts(DefaultSeedData.defaultAccounts(currency, startingAccountType))
-        }
+        dao.seedDefaultsIfEmpty(
+            categories = DefaultSeedData.defaultCategories(),
+            accounts = DefaultSeedData.defaultAccounts(currency, startingAccountType),
+        )
     }
 
     suspend fun saveAccount(account: AccountEntity) {
@@ -220,12 +218,6 @@ class HisabRepository(
     }
 
     suspend fun clearAllLocalData() {
-        dao.clearTransactions()
-        dao.clearAccounts()
-        dao.clearBudgets()
-        dao.clearDebts()
-        dao.clearBills()
-        dao.clearGoals()
-        dao.clearJournal()
+        dao.clearAllUserTables()
     }
 }

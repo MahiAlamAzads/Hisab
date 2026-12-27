@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.app.Activity
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -27,7 +28,14 @@ import com.example.data.remote.HisabAuthManager
 import com.example.i18n.AppLanguage
 import com.example.i18n.HisabStrings
 import com.example.i18n.stringsFor
+import com.example.monetization.AdAvailabilityStatus
+import com.example.monetization.AdMobRewardedAdManager
+import com.example.monetization.RewardItemType
+import com.example.monetization.RewardUnlockOutcome
+import com.example.monetization.RewardedAdController
 import com.example.ui.theme.AccentPreset
+import com.example.ui.theme.HisabFontId
+import com.example.ui.theme.HisabThemeId
 import com.example.ui.theme.ThemeMode
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,8 +71,13 @@ data class HisabUiState(
     val currentUser: FirebaseUser? = null,
     val isPinUnlocked: Boolean = false,
     val isSyncing: Boolean = false,
+    val syncError: String? = null,
     val statusBanner: String? = null,
     val lastDeletedTx: TransactionEntity? = null,
+    val themeSwitchNonce: Int = 0,
+    val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
+    val adError: String? = null,
+    val isTestAdMode: Boolean = true,
     val ready: Boolean = false,
 )
 
@@ -87,14 +100,19 @@ private data class MetaState(
     val user: FirebaseUser? = HisabAuthManager.currentUser,
     val pinUnlocked: Boolean = false,
     val isSyncing: Boolean = false,
+    val syncError: String? = null,
     val statusBanner: String? = null,
     val lastDeletedTx: TransactionEntity? = null,
+    val themeSwitchNonce: Int = 0,
+    val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
+    val adError: String? = null,
 )
 
 class HisabViewModel(
     private val repository: HisabRepository,
     private val prefsRepo: PreferencesRepository,
     private val cloudSync: FirestoreSyncRepository,
+    private val rewardedAdController: RewardedAdController? = null,
 ) : ViewModel() {
 
     private val metaState = MutableStateFlow(MetaState(user = HisabAuthManager.currentUser))
@@ -134,13 +152,28 @@ class HisabViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
         }
+        rewardedAdController?.let { controller ->
+            viewModelScope.launch {
+                controller.availability.collect { status ->
+                    metaState.value = metaState.value.copy(adAvailability = status)
+                }
+            }
+            viewModelScope.launch {
+                controller.lastError.collect { err ->
+                    metaState.value = metaState.value.copy(adError = err)
+                }
+            }
+        }
     }
 
+    /**
+     * Derives immutable dashboard, ledger, budget, and insight projections from Room flows
+     * using exact integer minor units and precomputed month timestamp boundaries.
+     */
     private fun buildUiState(base: BaseDataBundle, plan: PlanDataBundle, meta: MetaState): HisabUiState {
         val prefs = base.prefs
         val strings = stringsFor(prefs.language)
         val catsById = base.categories.associateBy { it.id }
-        val accountsById = base.accounts.associateBy { it.id }
 
         // Exact integer minor-unit balances per account
         val balances = base.accounts.associate { it.id to it.openingBalanceMinor }.toMutableMap()
@@ -173,20 +206,22 @@ class HisabViewModel(
             .filter { !it.archived && it.accountType == "CREDIT_CARD" }
             .sumOf { (-(balances[it.id] ?: 0L)).coerceAtLeast(0L) }
 
-        val cal = Calendar.getInstance()
-        val curYear = cal.get(Calendar.YEAR)
-        val curMonth = cal.get(Calendar.MONTH)
-        val prevCal = Calendar.getInstance().apply { add(Calendar.MONTH, -1) }
-        val prevYear = prevCal.get(Calendar.YEAR)
-        val prevMonth = prevCal.get(Calendar.MONTH)
+        val curMonthStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val curMonthStartMillis = curMonthStart.timeInMillis
+        val curMonthEndMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+        val prevMonthStartMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
 
         val currentMonthTxs = base.transactions.filter { tx ->
-            val tc = Calendar.getInstance().apply { timeInMillis = tx.txTimestampMillis }
-            tc.get(Calendar.YEAR) == curYear && tc.get(Calendar.MONTH) == curMonth
+            tx.txTimestampMillis in curMonthStartMillis until curMonthEndMillis
         }
         val prevMonthTxs = base.transactions.filter { tx ->
-            val tc = Calendar.getInstance().apply { timeInMillis = tx.txTimestampMillis }
-            tc.get(Calendar.YEAR) == prevYear && tc.get(Calendar.MONTH) == prevMonth
+            tx.txTimestampMillis in prevMonthStartMillis until curMonthStartMillis
         }
 
         // Exclude transfers & card repayments from income/expense totals to prevent double-counting
@@ -290,8 +325,13 @@ class HisabViewModel(
             currentUser = meta.user,
             isPinUnlocked = pinOk,
             isSyncing = meta.isSyncing,
+            syncError = meta.syncError,
             statusBanner = meta.statusBanner,
             lastDeletedTx = meta.lastDeletedTx,
+            themeSwitchNonce = meta.themeSwitchNonce,
+            adAvailability = meta.adAvailability,
+            adError = meta.adError,
+            isTestAdMode = rewardedAdController?.isTestMode ?: true,
             ready = true,
         )
     }
@@ -310,14 +350,29 @@ class HisabViewModel(
         val state = uiState.value
         val user = metaState.value.user ?: return
         viewModelScope.launch {
-            metaState.value = metaState.value.copy(isSyncing = true)
+            metaState.value = metaState.value.copy(isSyncing = true, syncError = null)
+            cloudSync.fetchAppearancePreferences().getOrNull()?.let { remote ->
+                prefsRepo.mergeCloudAppearance(
+                    remoteAppliedThemeId = remote.appliedThemeId,
+                    remoteUnlockedThemes = remote.unlockedThemeIds,
+                    remoteSelectedFontId = remote.selectedFontId,
+                    remoteUnlockedFonts = remote.unlockedFontIds,
+                )
+            }
             val res = repository.syncAllToCloud(state.prefs, user.displayName)
+            val err = if (res.isFailure) {
+                res.exceptionOrNull()?.localizedMessage ?: state.strings.syncErrorBody
+            } else null
             val msg = if (res.isSuccess) {
                 state.strings.migrateGuestSuccess
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Sync failed"
+                state.strings.syncErrorTitle
             }
-            metaState.value = metaState.value.copy(isSyncing = false, statusBanner = msg)
+            metaState.value = metaState.value.copy(
+                isSyncing = false,
+                syncError = err,
+                statusBanner = msg,
+            )
         }
     }
 
@@ -332,7 +387,7 @@ class HisabViewModel(
             }
             repository.clearAllLocalData()
             repository.ensureSeeded()
-            metaState.value = metaState.value.copy(statusBanner = "Data cleared")
+            metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.dataCleared)
         }
     }
 
@@ -345,6 +400,103 @@ class HisabViewModel(
     fun setPrivacyMode(enabled: Boolean) = viewModelScope.launch { prefsRepo.setPrivacyMode(enabled) }
     fun setZeroBased(enabled: Boolean) = viewModelScope.launch { prefsRepo.setZeroBasedBudgeting(enabled) }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReducedMotion(enabled) }
+    fun toggleFavoriteId(id: String) = viewModelScope.launch { prefsRepo.toggleFavoriteId(id) }
+
+    fun applyTheme(themeId: HisabThemeId, triggerAnimation: Boolean = true) {
+        viewModelScope.launch {
+            val applied = prefsRepo.setAppliedTheme(themeId)
+            if (applied) {
+                val cur = metaState.value
+                metaState.value = cur.copy(
+                    themeSwitchNonce = if (triggerAnimation) cur.themeSwitchNonce + 1 else cur.themeSwitchNonce,
+                    statusBanner = uiState.value.strings.themeAppliedMsg,
+                )
+            }
+        }
+    }
+
+    fun applyFont(fontId: HisabFontId) {
+        viewModelScope.launch {
+            if (prefsRepo.setSelectedFont(fontId)) {
+                metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.fontAppliedMsg)
+            }
+        }
+    }
+
+    fun resetAppearance() {
+        viewModelScope.launch {
+            prefsRepo.resetAppearanceToDefault()
+            val cur = metaState.value
+            metaState.value = cur.copy(
+                themeSwitchNonce = cur.themeSwitchNonce + 1,
+                statusBanner = uiState.value.strings.appearanceResetDone,
+            )
+        }
+    }
+
+    fun refreshRewardedAd() {
+        rewardedAdController?.initializeAndPreload()
+    }
+
+    fun requestRewardUnlock(
+        activity: Activity?,
+        itemType: RewardItemType,
+        itemId: String,
+        itemLabel: String,
+        applyAfterUnlock: Boolean = true,
+    ) {
+        val controller = rewardedAdController
+        if (controller == null) {
+            metaState.value = metaState.value.copy(
+                adAvailability = AdAvailabilityStatus.UNAVAILABLE,
+                statusBanner = uiState.value.strings.adStatusUnavailable,
+            )
+            return
+        }
+        controller.showRewardedAd(activity, itemType, itemId) { eventId, earned, errMsg ->
+            viewModelScope.launch {
+                val s = uiState.value.strings
+                if (!earned) {
+                    metaState.value = metaState.value.copy(
+                        statusBanner = errMsg ?: s.rewardCancelledMsg,
+                    )
+                    return@launch
+                }
+                val source = if (controller.isTestMode) "admob_test" else "admob_live"
+                when (prefsRepo.grantRewardUnlock(eventId, itemType, itemId, itemLabel, source)) {
+                    is RewardUnlockOutcome.Granted -> {
+                        if (applyAfterUnlock) {
+                            when (itemType) {
+                                RewardItemType.THEME -> {
+                                    val themeId = HisabThemeId.fromKey(itemId)
+                                    prefsRepo.setAppliedTheme(themeId)
+                                    metaState.value = metaState.value.copy(
+                                        themeSwitchNonce = metaState.value.themeSwitchNonce + 1,
+                                        statusBanner = "$itemLabel · ${s.rewardUnlockedMsg}",
+                                    )
+                                }
+                                RewardItemType.FONT -> {
+                                    val fontId = HisabFontId.fromKey(itemId)
+                                    prefsRepo.setSelectedFont(fontId)
+                                    metaState.value = metaState.value.copy(
+                                        statusBanner = "$itemLabel · ${s.rewardUnlockedMsg}",
+                                    )
+                                }
+                            }
+                        } else {
+                            metaState.value = metaState.value.copy(statusBanner = "$itemLabel · ${s.rewardUnlockedMsg}")
+                        }
+                    }
+                    is RewardUnlockOutcome.DuplicateIgnored -> {
+                        metaState.value = metaState.value.copy(statusBanner = s.rewardDuplicateMsg)
+                    }
+                    else -> {
+                        metaState.value = metaState.value.copy(statusBanner = s.rewardCancelledMsg)
+                    }
+                }
+            }
+        }
+    }
 
     fun setBiometricLock(enabled: Boolean) {
         viewModelScope.launch {
@@ -362,8 +514,10 @@ class HisabViewModel(
     }
 
     fun setPinLock(pin: String) {
+        val cleaned = pin.filter { it.isDigit() }
+        if (cleaned.length != 4) return
         viewModelScope.launch {
-            prefsRepo.setPin(pin)
+            prefsRepo.setPin(cleaned)
             metaState.value = metaState.value.copy(pinUnlocked = true)
         }
     }
@@ -376,6 +530,7 @@ class HisabViewModel(
     }
 
     fun attemptUnlockPin(pin: String): Boolean {
+        if (pin.length != 4 || !pin.all { it.isDigit() }) return false
         val ok = prefsRepo.verifyPin(pin, uiState.value.prefs)
         if (ok) metaState.value = metaState.value.copy(pinUnlocked = true)
         return ok
@@ -495,8 +650,10 @@ class HisabViewModel(
 
     fun importCsv(rows: List<CsvParsedRow>, accountId: String) {
         viewModelScope.launch {
-            val imported = repository.importCsvRows(rows, accountId, uiState.value.prefs.defaultCurrency)
-            metaState.value = metaState.value.copy(statusBanner = "Imported $imported entries")
+            val current = uiState.value
+            val imported = repository.importCsvRows(rows, accountId, current.prefs.defaultCurrency)
+            val msg = current.strings.formatImportedEntries(imported, current.prefs.useBanglaDigits)
+            metaState.value = metaState.value.copy(statusBanner = msg)
         }
     }
 
@@ -512,7 +669,8 @@ class HisabViewModel(
                 val cloud = FirestoreSyncRepository(appCtx)
                 val repo = HisabRepository(db.hisabDao(), cloud)
                 val prefs = PreferencesRepository(appCtx)
-                return HisabViewModel(repo, prefs, cloud) as T
+                val adManager = AdMobRewardedAdManager(appCtx)
+                return HisabViewModel(repo, prefs, cloud, adManager) as T
             }
         }
     }

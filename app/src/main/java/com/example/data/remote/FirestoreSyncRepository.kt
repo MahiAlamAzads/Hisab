@@ -103,6 +103,13 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
 
     private fun safeDocId(raw: String): String = raw.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
 
+    data class RemoteAppearanceSnapshot(
+        val appliedThemeId: String? = null,
+        val unlockedThemeIds: Set<String> = emptySet(),
+        val selectedFontId: String? = null,
+        val unlockedFontIds: Set<String> = emptySet(),
+    )
+
     suspend fun syncProfile(prefs: UserPreferences, displayName: String?): Result<Unit> {
         var docPath = "users/unauthenticated"
         return try {
@@ -110,12 +117,18 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             val ref = db.collection("users").document(uid)
             docPath = ref.path
             val existing = ref.get().await()
+            val themeList = prefs.unlockedThemeIds.sorted().take(20)
+            val fontList = prefs.unlockedFontIds.sorted().take(20)
             if (existing.exists()) {
                 val updateMap = mutableMapOf<String, Any?>(
                     "displayName" to displayName?.take(100),
                     "languageCode" to prefs.language.code,
                     "defaultCurrency" to prefs.defaultCurrency.take(5),
                     "themeMode" to prefs.themeMode.key,
+                    "appliedThemeId" to prefs.appliedThemeId.key,
+                    "selectedFontId" to prefs.selectedFontId.key,
+                    "unlockedThemeIds" to themeList,
+                    "unlockedFontIds" to fontList,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
                 ref.update(updateMap).await()
@@ -126,6 +139,10 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
                     "languageCode" to prefs.language.code,
                     "defaultCurrency" to prefs.defaultCurrency.take(5),
                     "themeMode" to prefs.themeMode.key,
+                    "appliedThemeId" to prefs.appliedThemeId.key,
+                    "selectedFontId" to prefs.selectedFontId.key,
+                    "unlockedThemeIds" to themeList,
+                    "unlockedFontIds" to fontList,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
@@ -136,6 +153,34 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchAppearancePreferences(): Result<RemoteAppearanceSnapshot> {
+        var docPath = "users/unauthenticated"
+        return try {
+            val uid = requireUserId()
+            val ref = db.collection("users").document(uid)
+            docPath = ref.path
+            val snap = ref.get().await()
+            if (!snap.exists()) return Result.success(RemoteAppearanceSnapshot())
+            @Suppress("UNCHECKED_CAST")
+            val themes = (snap.get("unlockedThemeIds") as? List<*>)?.mapNotNull { it as? String }?.toSet() ?: emptySet()
+            @Suppress("UNCHECKED_CAST")
+            val fonts = (snap.get("unlockedFontIds") as? List<*>)?.mapNotNull { it as? String }?.toSet() ?: emptySet()
+            Result.success(
+                RemoteAppearanceSnapshot(
+                    appliedThemeId = snap.getString("appliedThemeId"),
+                    unlockedThemeIds = themes,
+                    selectedFontId = snap.getString("selectedFontId"),
+                    unlockedFontIds = fonts,
+                )
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, docPath)
             Result.failure(e)
         }
     }

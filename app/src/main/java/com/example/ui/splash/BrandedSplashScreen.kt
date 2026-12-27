@@ -63,10 +63,12 @@ fun BrandedSplashScreen(
     val currentAppReady by rememberUpdatedState(appReady)
     var revealDone by remember { mutableStateOf(false) }
 
-    val logoScale = remember { Animatable(if (reducedMotion) 1f else 0.90f) }
+    val logoScale = remember { Animatable(if (reducedMotion) 1f else 0.78f) }
     val logoAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val haloScale = remember { Animatable(if (reducedMotion) 1f else 0.84f) }
+    val haloAlpha = remember { Animatable(if (reducedMotion) 0f else 0.45f) }
     val titleAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
-    val titleOffset = remember { Animatable(if (reducedMotion) 0f else 10f) }
+    val titleOffset = remember { Animatable(if (reducedMotion) 0f else 12f) }
     val creditAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
 
     LaunchedEffect(reducedMotion) {
@@ -76,7 +78,13 @@ fun BrandedSplashScreen(
                     logoAlpha.animateTo(1f, tween(HisabMotion.NAV_MS, easing = HisabMotion.EnterEasing))
                 }
                 launch {
-                    logoScale.animateTo(1f, tween(HisabMotion.ENTRANCE_MS, easing = HisabMotion.EnterEasing))
+                    logoScale.animateTo(1f, HisabMotion.BouncySpring)
+                }
+                launch {
+                    haloScale.animateTo(1.55f, tween(HisabMotion.ENTRANCE_MS + 120, easing = HisabMotion.EnterEasing))
+                }
+                launch {
+                    haloAlpha.animateTo(0f, tween(HisabMotion.ENTRANCE_MS + 120, easing = HisabMotion.ExitEasing))
                 }
                 launch {
                     delay(70)
@@ -112,14 +120,26 @@ fun BrandedSplashScreen(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        extra.primary.copy(alpha = (if (extra.isDark) 0.16f else 0.08f) * logoAlpha.value),
+                        extra.secondary.copy(alpha = (if (extra.isDark) 0.22f else 0.12f) * logoAlpha.value),
                         Color.Transparent,
                     ),
-                    center = Offset(size.width / 2f, size.height * 0.44f),
-                    radius = size.minDimension * 0.52f,
+                    center = Offset(size.width * 0.5f, size.height * 0.42f),
+                    radius = size.minDimension * 0.58f,
                 ),
-                center = Offset(size.width / 2f, size.height * 0.44f),
-                radius = size.minDimension * 0.52f,
+                center = Offset(size.width * 0.5f, size.height * 0.42f),
+                radius = size.minDimension * 0.58f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        extra.accent.copy(alpha = (if (extra.isDark) 0.14f else 0.07f) * logoAlpha.value),
+                        Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.3f, size.height * 0.62f),
+                    radius = size.minDimension * 0.42f,
+                ),
+                center = Offset(size.width * 0.3f, size.height * 0.62f),
+                radius = size.minDimension * 0.42f,
             )
         }
 
@@ -132,24 +152,33 @@ fun BrandedSplashScreen(
                 painterResource(R.drawable.ic_hisab_logo_art_1798219797280)
             } else null
 
-            Box(
-                modifier = Modifier
-                    .size(84.dp)
-                    .scale(logoScale.value)
-                    .alpha(logoAlpha.value)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(extra.surface)
-                    .border(1.dp, extra.border, RoundedCornerShape(22.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                AsyncImage(
-                    model = R.drawable.ic_hisab_logo_art_1798219797280,
-                    contentDescription = "Hisab-হিসাব",
-                    placeholder = previewPainter,
-                    error = previewPainter,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(92.dp)
+                        .scale(haloScale.value)
+                        .alpha(haloAlpha.value)
+                        .border(2.dp, extra.secondary, RoundedCornerShape(26.dp)),
                 )
+                Box(
+                    modifier = Modifier
+                        .size(88.dp)
+                        .scale(logoScale.value)
+                        .alpha(logoAlpha.value)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(extra.glassSurface)
+                        .border(1.5.dp, extra.glassBorder, RoundedCornerShape(24.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = R.drawable.ic_hisab_logo_art_1798219797280,
+                        contentDescription = "Hisab-হিসাব",
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
 
             Spacer(Modifier.height(22.dp))
