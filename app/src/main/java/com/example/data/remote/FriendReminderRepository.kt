@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.content.Context
+import androidx.annotation.Keep
 import com.example.R
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -16,6 +17,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.UUID
 
+@Keep
 @IgnoreExtraProperties
 data class FriendReminderDoc(
     @DocumentId val id: String = "",

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Refresh
@@ -91,32 +90,6 @@ fun FontLibrarySection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        // Honest Audit & Licensing Disclosure
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = extra.infoSoft,
-            border = BorderStroke(1.dp, extra.info.copy(alpha = 0.25f)),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Info,
-                    contentDescription = null,
-                    tint = extra.info,
-                    modifier = Modifier.size(18.dp),
-                )
-                HisabText(
-                    text = s.githubFontsNotice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extra.textPrimary,
-                )
-            }
-        }
-
         // Quick reset button when using a non-default font
         if (state.prefs.selectedFontId != HisabFontId.DEFAULT_CLASSIC) {
             HisabSecondaryButton(

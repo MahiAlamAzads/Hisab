@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -241,27 +240,6 @@ fun QuestionnairePhaseStep(
                     },
                 )
             }
-        }
-
-        // Privacy reassurance footer
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Lock,
-                contentDescription = null,
-                tint = extra.textSecondary.copy(alpha = 0.72f),
-                modifier = Modifier.size(14.dp),
-            )
-            Spacer(Modifier.size(6.dp))
-            HisabText(
-                text = onboardingStrings.privacyReassurance,
-                style = MaterialTheme.typography.labelSmall,
-                color = extra.textSecondary.copy(alpha = 0.8f),
-                textAlign = TextAlign.Center,
-            )
         }
 
         if (!phaseComplete) {

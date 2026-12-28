@@ -658,14 +658,6 @@ fun CurrencySelectionStep(
             }
         }
 
-        HisabText(
-            text = onboardingStrings.currencyNoAccountNote,
-            style = MaterialTheme.typography.labelSmall,
-            color = extra.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-
         HisabPrimaryButton(
             text = strings.next,
             onClick = onContinue,
@@ -948,14 +940,6 @@ fun ProfileRecommendationStep(
                 }
             }
         }
-
-        HisabText(
-            text = onboardingStrings.recommendationManualNote,
-            style = MaterialTheme.typography.labelSmall,
-            color = extra.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
 
         HisabPrimaryButton(
             text = onboardingStrings.recommendationContinueCta,

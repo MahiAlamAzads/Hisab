@@ -421,6 +421,24 @@ fun LetterFillCinematicScreen(
  *   letter individually and paints a distinct horizontal slice of the profile world illustration
  *   plus unique per-letter vector scene details strictly inside that letter's glyph boundary.
  */
+private class WordGlyphLayout(
+    val word: String,
+    val width: Float,
+    val height: Float,
+    val typeface: Typeface,
+    val fittedSize: Float,
+    val strokeWidth: Float,
+    val baseline: Float,
+    val glyphTopRel: Float,
+    val glyphBottomRel: Float,
+    val totalWidth: Float,
+    val startX: Float,
+    val hasNonAscii: Boolean,
+    val glyphs: Array<String>,
+    val charWidths: FloatArray,
+    val gap: Float,
+)
+
 @Composable
 private fun MaskedProfileWordCanvas(
     word: String,
@@ -450,6 +468,8 @@ private fun MaskedProfileWordCanvas(
     val letterBounds = remember { RectF() }
     val bitmapSrc = remember { Rect() }
     val bitmapDst = remember { RectF() }
+    val sceneScratch = remember { SceneDrawScratch() }
+    val cachedLayout = remember { arrayOfNulls<WordGlyphLayout>(1) }
 
     Canvas(
         modifier = modifier.semantics { contentDescription = word },
@@ -458,46 +478,80 @@ private fun MaskedProfileWordCanvas(
         val h = size.height
         if (w <= 8f || h <= 8f || word.isEmpty()) return@Canvas
 
-        val hasNonAscii = word.any { it.code > 127 }
-        val spacing = if (hasNonAscii) 0.02f else 0.07f
+        val prev = cachedLayout[0]
+        val layout = if (prev != null && prev.word == word && prev.width == w && prev.height == h && prev.typeface === displayTypeface) {
+            prev
+        } else {
+            val hasNonAscii = word.any { it.code > 127 }
+            val spacing = if (hasNonAscii) 0.02f else 0.07f
+            letterMaskPaint.letterSpacing = spacing
+            letterStrokePaint.letterSpacing = spacing
+
+            var fittedSize = min(h * 0.72f, w * 0.23f).coerceAtLeast(24f)
+            letterMaskPaint.textSize = fittedSize
+            val maxWordWidth = w * 0.94f
+            val initialMeasure = letterMaskPaint.measureText(word)
+            if (initialMeasure > maxWordWidth && initialMeasure > 0f) {
+                fittedSize *= (maxWordWidth / initialMeasure)
+            }
+            letterMaskPaint.textSize = fittedSize
+            val strokeWidth = (fittedSize * 0.024f).coerceIn(1.4f, 3.6f)
+            val fm = letterMaskPaint.fontMetrics
+            val glyphTopRel = fm.ascent * 0.92f
+            val glyphBottomRel = fm.descent * 0.85f
+            val baseline = h * 0.5f - (fm.ascent + fm.descent) * 0.5f
+            val totalWidth = letterMaskPaint.measureText(word)
+            val startX = (w - totalWidth) * 0.5f
+            val glyphs = if (hasNonAscii) emptyArray() else Array(word.length) { idx -> word[idx].toString() }
+            val charWidths = if (hasNonAscii) FloatArray(0) else FloatArray(word.length) { idx -> letterMaskPaint.measureText(glyphs[idx]) }
+            val sumWidths = charWidths.sum().coerceAtLeast(1f)
+            val gap = if (hasNonAscii || word.isEmpty()) 0f else (totalWidth - sumWidths) / word.length.coerceAtLeast(1)
+
+            WordGlyphLayout(
+                word = word,
+                width = w,
+                height = h,
+                typeface = displayTypeface,
+                fittedSize = fittedSize,
+                strokeWidth = strokeWidth,
+                baseline = baseline,
+                glyphTopRel = glyphTopRel,
+                glyphBottomRel = glyphBottomRel,
+                totalWidth = totalWidth,
+                startX = startX,
+                hasNonAscii = hasNonAscii,
+                glyphs = glyphs,
+                charWidths = charWidths,
+                gap = gap,
+            ).also { cachedLayout[0] = it }
+        }
+
+        val spacing = if (layout.hasNonAscii) 0.02f else 0.07f
         letterMaskPaint.letterSpacing = spacing
         letterStrokePaint.letterSpacing = spacing
-
-        // Auto-fit bold display scale so 7-letter STUDENT, 8-letter PERSONAL, and 12-letter PROFESSIONAL
-        // stay comfortably within horizontal padding on both 360dp phones and tablets
-        var fittedSize = min(h * 0.72f, w * 0.23f).coerceAtLeast(24f)
-        letterMaskPaint.textSize = fittedSize
-        val maxWordWidth = w * 0.94f
-        val initialMeasure = letterMaskPaint.measureText(word)
-        if (initialMeasure > maxWordWidth && initialMeasure > 0f) {
-            fittedSize *= (maxWordWidth / initialMeasure)
-        }
-        letterMaskPaint.textSize = fittedSize
-        letterStrokePaint.textSize = fittedSize
-        letterStrokePaint.strokeWidth = (fittedSize * 0.024f).coerceIn(1.4f, 3.6f)
-
-        val fm = letterMaskPaint.fontMetrics
-        val glyphTopRel = fm.ascent * 0.92f
-        val glyphBottomRel = fm.descent * 0.85f
-        val baseline = h * 0.5f - (fm.ascent + fm.descent) * 0.5f
-        val totalWidth = letterMaskPaint.measureText(word)
-        val startX = (w - totalWidth) * 0.5f
+        letterMaskPaint.textSize = layout.fittedSize
+        letterStrokePaint.textSize = layout.fittedSize
+        letterStrokePaint.strokeWidth = layout.strokeWidth
 
         drawIntoCanvas { composeCanvas ->
             val nc = composeCanvas.nativeCanvas
 
-            if (hasNonAscii) {
-                // Grapheme-safe whole-word fallback if a non-ASCII localized display title is ever used
+            if (layout.hasNonAscii) {
                 letterStrokePaint.color = palette.letterStroke.copy(alpha = 0.42f).toArgb()
-                nc.drawText(word, w * 0.5f, baseline, letterStrokePaint)
+                nc.drawText(word, w * 0.5f, layout.baseline, letterStrokePaint)
 
                 val layerCount = nc.saveLayer(0f, 0f, w, h, null)
                 letterMaskPaint.xfermode = null
                 letterMaskPaint.color = android.graphics.Color.WHITE
-                nc.drawText(word, w * 0.5f, baseline, letterMaskPaint)
+                nc.drawText(word, w * 0.5f, layout.baseline, letterMaskPaint)
 
                 scenePaint.xfermode = srcInMode
-                letterBounds.set(startX, baseline + glyphTopRel, startX + totalWidth, baseline + glyphBottomRel)
+                letterBounds.set(
+                    layout.startX,
+                    layout.baseline + layout.glyphTopRel,
+                    layout.startX + layout.totalWidth,
+                    layout.baseline + layout.glyphBottomRel,
+                )
                 drawUniqueLetterIllustrationScene(
                     canvas = nc,
                     letterBounds = letterBounds,
@@ -511,54 +565,44 @@ private fun MaskedProfileWordCanvas(
                     paint = scenePaint,
                     bitmapRectDst = bitmapDst,
                     bitmapRectSrc = bitmapSrc,
+                    scratch = sceneScratch,
                 )
                 scenePaint.xfermode = null
                 nc.restoreToCount(layerCount)
                 return@drawIntoCanvas
             }
 
-            // Per-letter independent geometry measurement
-            val charCount = word.length
-            val charWidths = FloatArray(charCount) { i -> letterMaskPaint.measureText(word[i].toString()) }
-            val sumWidths = charWidths.sum().coerceAtLeast(1f)
-            val gap = (totalWidth - sumWidths) / charCount.coerceAtLeast(1)
-
-            var cursorX = startX
+            val charCount = layout.glyphs.size
+            var cursorX = layout.startX
             for (i in 0 until charCount) {
-                val ch = word[i].toString()
-                val cw = charWidths[i]
+                val ch = layout.glyphs[i]
+                val cw = layout.charWidths[i]
                 val centerX = cursorX + cw * 0.5f
 
-                // Choreography timing per letter:
-                // 1) Letter silhouette outline appears cleanly letter-by-letter
                 val appearStart = (i.toFloat() / charCount.toFloat()) * 0.36f
                 val outlineAlphaProgress = ((revealProgress - appearStart) / 0.16f).coerceIn(0f, 1f)
-                // 2) Interior world scene fills strictly inside THIS letter right after its outline lands
                 val fillStart = appearStart + 0.10f
                 val letterFillProgress = ((revealProgress - fillStart) / 0.42f).coerceIn(0f, 1f)
 
                 if (outlineAlphaProgress > 0.01f) {
-                    val riseOffset = (1f - outlineAlphaProgress) * (fittedSize * 0.12f)
-                    val curBaseline = baseline + riseOffset
-                    val lTop = curBaseline + glyphTopRel
-                    val lBottom = curBaseline + glyphBottomRel
+                    val riseOffset = (1f - outlineAlphaProgress) * (layout.fittedSize * 0.12f)
+                    val curBaseline = layout.baseline + riseOffset
+                    val lTop = curBaseline + layout.glyphTopRel
+                    val lBottom = curBaseline + layout.glyphBottomRel
                     val lLeft = (cursorX - cw * 0.06f).coerceAtLeast(0f)
                     val lRight = (cursorX + cw * 1.06f).coerceAtMost(w)
 
-                    // Faint interior glass tint before scene rises
                     letterMaskPaint.xfermode = null
                     letterMaskPaint.color = palette.letterStroke.copy(alpha = 0.06f * outlineAlphaProgress).toArgb()
                     nc.drawText(ch, centerX, curBaseline, letterMaskPaint)
 
-                    // Crisp luminous silhouette rim
                     letterStrokePaint.color = palette.letterStroke
                         .copy(alpha = (0.34f + 0.32f * letterFillProgress) * outlineAlphaProgress)
                         .toArgb()
                     nc.drawText(ch, centerX, curBaseline, letterStrokePaint)
 
-                    // Isolated per-letter offscreen SRC_IN layer containing ONLY THIS letter's unique world crop
                     if (letterFillProgress > 0.01f) {
-                        val layerPad = (fittedSize * 0.14f).coerceAtLeast(8f)
+                        val layerPad = (layout.fittedSize * 0.14f).coerceAtLeast(8f)
                         val layerId = nc.saveLayer(
                             (lLeft - layerPad).coerceAtLeast(0f),
                             (lTop - layerPad).coerceAtLeast(0f),
@@ -585,18 +629,18 @@ private fun MaskedProfileWordCanvas(
                             paint = scenePaint,
                             bitmapRectDst = bitmapDst,
                             bitmapRectSrc = bitmapSrc,
+                            scratch = sceneScratch,
                         )
                         scenePaint.xfermode = null
                         nc.restoreToCount(layerId)
 
-                        // Re-stroke refined outer edge for razor-sharp typographic legibility
                         letterStrokePaint.color = palette.letterStroke
                             .copy(alpha = 0.48f * letterFillProgress)
                             .toArgb()
                         nc.drawText(ch, centerX, curBaseline, letterStrokePaint)
                     }
                 }
-                cursorX += cw + gap
+                cursorX += cw + layout.gap
             }
         }
     }

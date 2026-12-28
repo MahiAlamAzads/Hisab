@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -140,14 +141,32 @@ internal fun rememberProfileWorldBitmap(profile: ExperienceProfile): Bitmap? {
     return bitmap
 }
 
+private val worldBitmapCache = object : LruCache<Int, Bitmap>(2 * 1024 * 1024) {
+    override fun sizeOf(key: Int, value: Bitmap): Int = value.allocationByteCount.coerceAtLeast(1)
+}
+
 internal fun decodeSampledWorldBitmap(context: Context, @DrawableRes resId: Int): Bitmap? {
+    worldBitmapCache.get(resId)?.let { cached ->
+        if (!cached.isRecycled) return cached
+        worldBitmapCache.remove(resId)
+    }
     return runCatching {
         val opts = BitmapFactory.Options().apply {
             inSampleSize = 2
             inPreferredConfig = Bitmap.Config.RGB_565
         }
-        BitmapFactory.decodeResource(context.resources, resId, opts)
+        BitmapFactory.decodeResource(context.resources, resId, opts)?.also { decoded ->
+            if (!decoded.isRecycled && decoded.allocationByteCount <= 1_500_000) {
+                worldBitmapCache.put(resId, decoded)
+            }
+        }
     }.getOrNull()
+}
+
+internal class SceneDrawScratch {
+    val rectA = RectF()
+    val rectB = RectF()
+    val path = Path()
 }
 
 /**
@@ -286,6 +305,7 @@ internal fun drawUniqueLetterIllustrationScene(
     paint: Paint,
     bitmapRectDst: RectF,
     bitmapRectSrc: Rect,
+    scratch: SceneDrawScratch = SceneDrawScratch(),
 ) {
     val left = letterBounds.left
     val top = letterBounds.top
@@ -343,6 +363,7 @@ internal fun drawUniqueLetterIllustrationScene(
         palette = palette,
         worldPhase = worldPhase,
         paint = paint,
+        scratch = scratch,
     )
 
     // 4. Warm golden/champagne rising meniscus highlight along the fill edge while actively filling
@@ -369,6 +390,7 @@ private fun drawLetterSpecificVectorVignette(
     palette: ProfileWorldPalette,
     worldPhase: Float,
     paint: Paint,
+    scratch: SceneDrawScratch,
 ) {
     val l = bounds.left
     val t = bounds.top
@@ -394,18 +416,26 @@ private fun drawLetterSpecificVectorVignette(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = (w * 0.06f).coerceIn(1.5f, 3.5f)
                 paint.color = palette.motifSecondary.copy(alpha = 0.62f).toArgb()
-                canvas.drawArc(RectF(l + w * 0.2f, t + h * 0.12f, r - w * 0.2f, t + h * 0.55f), 180f, 180f, false, paint)
+                scratch.rectA.set(l + w * 0.2f, t + h * 0.12f, r - w * 0.2f, t + h * 0.55f)
+                canvas.drawArc(scratch.rectA, 180f, 180f, false, paint)
                 paint.color = palette.motifHighlight.copy(alpha = 0.55f).toArgb()
                 canvas.drawLine(l + w * 0.2f, t + h * 0.25f, r - w * 0.15f, b - h * 0.18f + drift, paint)
                 canvas.drawLine(l + w * 0.35f, t + h * 0.20f, r - w * 0.05f, b - h * 0.28f + drift, paint)
             }
             1 -> { // T: Stacked hardcover study books
                 paint.style = Paint.Style.FILL
-                val books = listOf(0.56f to palette.motifSecondary, 0.68f to palette.motifHighlight, 0.80f to palette.letterInteriorBaseTop)
-                books.forEachIndexed { idx, (topFrac, col) ->
-                    paint.color = col.copy(alpha = 0.68f).toArgb()
+                val topFracs = floatArrayOf(0.56f, 0.68f, 0.80f)
+                val cols = intArrayOf(
+                    palette.motifSecondary.copy(alpha = 0.68f).toArgb(),
+                    palette.motifHighlight.copy(alpha = 0.68f).toArgb(),
+                    palette.letterInteriorBaseTop.copy(alpha = 0.68f).toArgb(),
+                )
+                for (idx in 0 until 3) {
+                    paint.color = cols[idx]
                     val bw = w * (0.58f - idx * 0.06f)
-                    canvas.drawRoundRect(RectF(cx - bw * 0.5f, t + h * topFrac + drift * 0.5f, cx + bw * 0.5f, t + h * (topFrac + 0.09f) + drift * 0.5f), 3f, 3f, paint)
+                    val topFrac = topFracs[idx]
+                    scratch.rectA.set(cx - bw * 0.5f, t + h * topFrac + drift * 0.5f, cx + bw * 0.5f, t + h * (topFrac + 0.09f) + drift * 0.5f)
+                    canvas.drawRoundRect(scratch.rectA, 3f, 3f, paint)
                 }
             }
             2 -> { // U: Cute cat ears + graduation cap with gold tassel
@@ -413,7 +443,8 @@ private fun drawLetterSpecificVectorVignette(
                 paint.color = palette.motifSecondary.copy(alpha = 0.72f).toArgb()
                 canvas.drawCircle(cx, cy + h * 0.16f + drift, w * 0.24f, paint)
                 // Cap diamond mortarboard
-                val capPath = Path().apply {
+                val capPath = scratch.path.apply {
+                    reset()
                     moveTo(cx, t + h * 0.24f + drift)
                     lineTo(cx + w * 0.28f, t + h * 0.34f + drift)
                     lineTo(cx, t + h * 0.44f + drift)
@@ -449,7 +480,8 @@ private fun drawLetterSpecificVectorVignette(
             }
             5 -> { // N: Study lamp beam cone
                 paint.style = Paint.Style.FILL
-                val cone = Path().apply {
+                val cone = scratch.path.apply {
+                    reset()
                     moveTo(cx - w * 0.14f, t + h * 0.30f + drift)
                     lineTo(cx + w * 0.14f, t + h * 0.30f + drift)
                     lineTo(r - w * 0.12f, b - h * 0.12f)
@@ -486,7 +518,8 @@ private fun drawLetterSpecificVectorVignette(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.6f
                 paint.color = palette.motifSecondary.copy(alpha = 0.52f).toArgb()
-                canvas.drawRoundRect(RectF(l + w * 0.22f, t + h * 0.26f, r - w * 0.22f, b - h * 0.24f), 4f, 4f, paint)
+                scratch.rectA.set(l + w * 0.22f, t + h * 0.26f, r - w * 0.22f, b - h * 0.24f)
+                canvas.drawRoundRect(scratch.rectA, 4f, 4f, paint)
                 paint.style = Paint.Style.FILL
                 paint.color = palette.motifHighlight.copy(alpha = 0.75f).toArgb()
                 canvas.drawCircle(cx + w * 0.10f, cy + h * 0.06f + drift * 0.4f, w * 0.08f, paint)
@@ -495,7 +528,8 @@ private fun drawLetterSpecificVectorVignette(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2.0f
                 paint.color = palette.motifSecondary.copy(alpha = 0.66f).toArgb()
-                canvas.drawRoundRect(RectF(l + w * 0.24f, t + h * 0.34f, r - w * 0.24f, b - h * 0.16f), 6f, 6f, paint)
+                scratch.rectA.set(l + w * 0.24f, t + h * 0.34f, r - w * 0.24f, b - h * 0.16f)
+                canvas.drawRoundRect(scratch.rectA, 6f, 6f, paint)
                 paint.style = Paint.Style.FILL
                 paint.color = palette.motifHighlight.copy(alpha = 0.78f).toArgb()
                 canvas.drawCircle(cx - w * 0.08f, b - h * 0.26f + drift * 0.5f, w * 0.07f, paint)
@@ -504,7 +538,8 @@ private fun drawLetterSpecificVectorVignette(
             3 -> { // S: Olive stitched wallet fold
                 paint.style = Paint.Style.FILL
                 paint.color = palette.secondaryGlow.copy(alpha = 0.58f).toArgb()
-                canvas.drawRoundRect(RectF(l + w * 0.20f, cy - h * 0.16f, r - w * 0.20f, cy + h * 0.20f), 6f, 6f, paint)
+                scratch.rectA.set(l + w * 0.20f, cy - h * 0.16f, r - w * 0.20f, cy + h * 0.20f)
+                canvas.drawRoundRect(scratch.rectA, 6f, 6f, paint)
                 paint.color = palette.motifHighlight.copy(alpha = 0.85f).toArgb()
                 canvas.drawCircle(r - w * 0.30f, cy + h * 0.02f, w * 0.06f, paint)
             }
@@ -512,29 +547,34 @@ private fun drawLetterSpecificVectorVignette(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2.2f
                 paint.color = palette.motifSecondary.copy(alpha = 0.66f).toArgb()
-                canvas.drawArc(RectF(cx - w * 0.16f, t + h * 0.22f, cx + w * 0.16f, t + h * 0.48f), 180f, 180f, false, paint)
+                scratch.rectA.set(cx - w * 0.16f, t + h * 0.22f, cx + w * 0.16f, t + h * 0.48f)
+                canvas.drawArc(scratch.rectA, 180f, 180f, false, paint)
                 canvas.drawRect(l + w * 0.24f, t + h * 0.36f, r - w * 0.24f, b - h * 0.20f, paint)
             }
             5 -> { // N: Monstera potted leaf silhouette
                 paint.style = Paint.Style.FILL
                 paint.color = palette.secondaryGlow.copy(alpha = 0.68f).toArgb()
-                canvas.drawOval(RectF(cx - w * 0.22f, t + h * 0.24f + drift, cx + w * 0.22f, cy + h * 0.14f + drift), paint)
+                scratch.rectA.set(cx - w * 0.22f, t + h * 0.24f + drift, cx + w * 0.22f, cy + h * 0.14f + drift)
+                canvas.drawOval(scratch.rectA, paint)
                 paint.color = palette.motifSecondary.copy(alpha = 0.58f).toArgb()
                 canvas.drawRect(cx - w * 0.14f, cy + h * 0.16f, cx + w * 0.14f, b - h * 0.18f, paint)
             }
             6 -> { // A: Warm morning coffee cup & planner
                 paint.style = Paint.Style.FILL
                 paint.color = palette.motifSecondary.copy(alpha = 0.66f).toArgb()
-                canvas.drawRoundRect(RectF(cx - w * 0.18f, cy, cx + w * 0.18f, b - h * 0.22f), 5f, 5f, paint)
+                scratch.rectA.set(cx - w * 0.18f, cy, cx + w * 0.18f, b - h * 0.22f)
+                canvas.drawRoundRect(scratch.rectA, 5f, 5f, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 1.8f
                 paint.color = palette.motifHighlight.copy(alpha = 0.65f).toArgb()
-                canvas.drawArc(RectF(cx - w * 0.08f, t + h * 0.28f + drift, cx + w * 0.08f, cy - h * 0.04f + drift), 90f, 180f, false, paint)
+                scratch.rectB.set(cx - w * 0.08f, t + h * 0.28f + drift, cx + w * 0.08f, cy - h * 0.04f + drift)
+                canvas.drawArc(scratch.rectB, 90f, 180f, false, paint)
             }
             else -> { // L: Warm brass lamp & shelf line
                 paint.style = Paint.Style.FILL
                 paint.color = palette.motifHighlight.copy(alpha = 0.60f).toArgb()
-                canvas.drawArc(RectF(cx - w * 0.24f, t + h * 0.26f + drift, cx + w * 0.24f, t + h * 0.54f + drift), 180f, 180f, true, paint)
+                scratch.rectA.set(cx - w * 0.24f, t + h * 0.26f + drift, cx + w * 0.24f, t + h * 0.54f + drift)
+                canvas.drawArc(scratch.rectA, 180f, 180f, true, paint)
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2f
                 paint.color = palette.motifSecondary.copy(alpha = 0.55f).toArgb()
@@ -556,7 +596,8 @@ private fun drawLetterSpecificVectorVignette(
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = 2.6f
                 paint.color = palette.motifHighlight.copy(alpha = 0.85f).toArgb()
-                val curve = Path().apply {
+                val curve = scratch.path.apply {
+                    reset()
                     moveTo(l + w * 0.16f, b - h * 0.24f)
                     quadTo(cx, t + h * 0.32f + drift, r - w * 0.16f, t + h * 0.24f)
                 }
@@ -567,14 +608,16 @@ private fun drawLetterSpecificVectorVignette(
                 paint.strokeWidth = (w * 0.08f).coerceIn(2f, 5f)
                 paint.color = palette.motifHighlight.copy(alpha = 0.78f).toArgb()
                 val rad = w.coerceAtMost(h) * 0.24f
-                canvas.drawArc(RectF(cx - rad, cy - rad + drift * 0.5f, cx + rad, cy + rad + drift * 0.5f), -90f, 240f, false, paint)
+                scratch.rectA.set(cx - rad, cy - rad + drift * 0.5f, cx + rad, cy + rad + drift * 0.5f)
+                canvas.drawArc(scratch.rectA, -90f, 240f, false, paint)
                 paint.color = palette.motifSecondary.copy(alpha = 0.55f).toArgb()
-                canvas.drawArc(RectF(cx - rad, cy - rad + drift * 0.5f, cx + rad, cy + rad + drift * 0.5f), 150f, 110f, false, paint)
+                canvas.drawArc(scratch.rectA, 150f, 110f, false, paint)
             }
             3 -> { // Bound cream executive financial report dossier
                 paint.style = Paint.Style.FILL
                 paint.color = palette.motifSecondary.copy(alpha = 0.48f).toArgb()
-                canvas.drawRoundRect(RectF(l + w * 0.24f, t + h * 0.24f, r - w * 0.24f, b - h * 0.22f), 4f, 4f, paint)
+                scratch.rectA.set(l + w * 0.24f, t + h * 0.24f, r - w * 0.24f, b - h * 0.22f)
+                canvas.drawRoundRect(scratch.rectA, 4f, 4f, paint)
                 paint.color = palette.motifHighlight.copy(alpha = 0.88f).toArgb()
                 canvas.drawRect(l + w * 0.24f, cy - h * 0.03f, r - w * 0.24f, cy + h * 0.03f, paint)
             }

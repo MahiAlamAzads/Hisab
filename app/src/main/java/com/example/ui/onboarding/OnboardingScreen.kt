@@ -784,13 +784,5 @@ private fun SignInFinishStep(
                 .fillMaxWidth()
                 .testTag("continue_guest_button"),
         )
-
-        HisabText(
-            text = strings.guestModeNote,
-            style = MaterialTheme.typography.bodySmall,
-            color = extra.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

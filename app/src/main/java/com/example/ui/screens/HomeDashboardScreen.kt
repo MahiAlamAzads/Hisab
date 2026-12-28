@@ -402,14 +402,16 @@ fun HomeDashboardScreen(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        HisabSyncStatusChip(
-                            isSignedIn = state.currentUser != null,
-                            isSyncing = state.isSyncing,
-                            hasSyncError = state.syncError != null,
-                            strings = s,
-                            onClick = if (state.syncError != null) onRetrySync else onOpenSettings,
-                            modifier = Modifier.testTag("home_sync_status_chip"),
-                        )
+                        if (state.isSyncing || state.syncError != null) {
+                            HisabSyncStatusChip(
+                                isSignedIn = state.currentUser != null,
+                                isSyncing = state.isSyncing,
+                                hasSyncError = state.syncError != null,
+                                strings = s,
+                                onClick = if (state.syncError != null) onRetrySync else onOpenSettings,
+                                modifier = Modifier.testTag("home_sync_status_chip"),
+                            )
+                        }
                         Box {
                             androidx.compose.material3.IconButton(
                                 onClick = {

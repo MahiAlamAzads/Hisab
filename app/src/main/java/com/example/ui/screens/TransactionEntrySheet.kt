@@ -693,17 +693,6 @@ fun TransactionEntrySheet(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    AnimatedVisibility(
-                        visible = attachmentUri != null || startReceiptPicker,
-                        enter = HisabMotion.expandableEnter(reduced),
-                        exit = HisabMotion.expandableExit(reduced),
-                    ) {
-                        HisabText(
-                            text = s.receiptScanNote,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = extra.textSecondary,
-                        )
-                    }
                 }
 
             }

@@ -149,11 +149,6 @@ fun MoreHubScreen(
                         }
                     }
                 }
-                HisabText(
-                    text = s.moreHubSubtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = extra.textSecondary,
-                )
             }
         }
 
@@ -228,23 +223,26 @@ fun MoreHubScreen(
                         Spacer(Modifier.width(14.dp))
                         Column {
                             HisabText(
-                                text = state.currentUser?.displayName ?: state.currentUser?.email ?: s.guestModeActive,
+                                text = state.currentUser?.displayName ?: state.currentUser?.email ?: s.continueWithGoogle,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = extra.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(2.dp))
-                            HisabText(
-                                text = when (syncKey) {
-                                    "syncing" -> s.loading
-                                    "error" -> s.syncErrorTitle
-                                    "synced" -> s.syncedStatus
-                                    else -> s.offlineOnlyStatus
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (syncKey == "error") extra.expense else extra.textSecondary,
-                            )
+                            val secondaryLabel = when (syncKey) {
+                                "syncing" -> s.loading
+                                "error" -> s.syncErrorTitle
+                                "synced" -> state.currentUser?.email ?: s.syncedStatus
+                                else -> s.backupRestore
+                            }
+                            if (secondaryLabel != (state.currentUser?.displayName ?: state.currentUser?.email ?: s.continueWithGoogle)) {
+                                Spacer(Modifier.height(2.dp))
+                                HisabText(
+                                    text = secondaryLabel,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (syncKey == "error") extra.expense else extra.textSecondary,
+                                )
+                            }
                         }
                     }
                     Icon(

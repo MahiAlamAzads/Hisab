@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Verified
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.HorizontalDivider
@@ -366,19 +365,6 @@ fun RewardsCenterSection(
                                     )
                                 }
                             }
-                            if (state.isTestAdMode) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color.White.copy(alpha = 0.16f),
-                                ) {
-                                    HisabText(
-                                        text = s.adTestModeBadge,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                    )
-                                }
-                            }
                         }
                         Spacer(Modifier.height(4.dp))
                         HisabText(
@@ -442,24 +428,6 @@ fun RewardsCenterSection(
                     label = s.rewardHistoryTitle,
                     value = fmtCount(state.prefs.rewardHistory.size),
                     modifier = Modifier.weight(1f),
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Shield,
-                    contentDescription = null,
-                    tint = Color(0xFF6EE7B7),
-                    modifier = Modifier.size(16.dp),
-                )
-                HisabText(
-                    text = s.adPolicyNotice,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.80f),
                 )
             }
         }

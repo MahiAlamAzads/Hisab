@@ -217,13 +217,15 @@ fun SettingsScreen(
                         color = extra.textPrimary,
                     )
                 }
-                HisabSyncStatusChip(
-                    isSignedIn = state.currentUser != null,
-                    isSyncing = state.isSyncing,
-                    hasSyncError = state.syncError != null,
-                    strings = s,
-                    onClick = if (state.currentUser != null) onSyncNow else null,
-                )
+                if (state.isSyncing || state.syncError != null) {
+                    HisabSyncStatusChip(
+                        isSignedIn = state.currentUser != null,
+                        isSyncing = state.isSyncing,
+                        hasSyncError = state.syncError != null,
+                        strings = s,
+                        onClick = if (state.currentUser != null) onSyncNow else null,
+                    )
+                }
             }
         }
 
@@ -638,10 +640,6 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 color = extra.primary,
                             )
-                            Spacer(Modifier.height(6.dp))
-                            HisabText(s.rewardsNote, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
-                            Spacer(Modifier.height(4.dp))
-                            HisabText(s.localOnlyNotice, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
                         }
                     }
                 }

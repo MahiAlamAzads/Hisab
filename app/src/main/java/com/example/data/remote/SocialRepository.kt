@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.content.Context
+import androidx.annotation.Keep
 import com.example.R
 import com.example.core.HisabIdGenerator
 import com.google.firebase.Firebase
@@ -27,6 +28,7 @@ enum class MonitoringScope(val key: String) {
     }
 }
 
+@Keep
 @IgnoreExtraProperties
 data class PublicProfileDoc(
     @DocumentId val uid: String = "",
@@ -37,6 +39,7 @@ data class PublicProfileDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class FriendRequestDoc(
     @DocumentId val id: String = "",
@@ -52,6 +55,7 @@ data class FriendRequestDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class FriendshipDoc(
     @DocumentId val id: String = "",
@@ -72,6 +76,7 @@ data class FriendshipDoc(
     fun peerPhotoDataUri(myUid: String): String = if (uid1 == myUid) uid2PhotoDataUri else uid1PhotoDataUri
 }
 
+@Keep
 @IgnoreExtraProperties
 data class BlockDoc(
     @DocumentId val id: String = "",
@@ -80,6 +85,7 @@ data class BlockDoc(
     @ServerTimestamp val createdAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class MonitoringRequestDoc(
     @DocumentId val id: String = "",
@@ -96,6 +102,7 @@ data class MonitoringRequestDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class MonitoringGrantDoc(
     @DocumentId val id: String = "",
@@ -110,6 +117,7 @@ data class MonitoringGrantDoc(
     @ServerTimestamp val updatedAt: Timestamp? = null,
 )
 
+@Keep
 @IgnoreExtraProperties
 data class MonitoringLogDoc(
     @DocumentId val id: String = "",

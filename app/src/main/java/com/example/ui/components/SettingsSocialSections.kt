@@ -204,9 +204,9 @@ fun ProfileAndHisabIdCard(
                     if (copiedBanner) {
                         HisabText(s.hisabIdCopiedMsg, style = MaterialTheme.typography.labelSmall, color = extra.income)
                     }
-                } else {
+                } else if (state.currentUser != null) {
                     HisabText(
-                        text = if (state.currentUser != null) s.loading else s.hisabIdSignInNote,
+                        text = s.loading,
                         style = MaterialTheme.typography.labelSmall,
                         color = extra.textSecondary,
                     )
@@ -329,14 +329,10 @@ fun ProfileAndHisabIdCard(
                 )
             }
         } else {
-            HisabText(s.guestModeActive, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-            Spacer(Modifier.height(4.dp))
-            HisabText(s.guestModeNote, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
             if (authError != null) {
-                Spacer(Modifier.height(6.dp))
                 HisabText(authError.orEmpty(), color = extra.expense, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(10.dp))
             HisabPrimaryButton(
                 text = s.continueWithGoogle,
                 loading = isSigningIn,
@@ -959,7 +955,6 @@ fun BudgetPreferencesAndAccountsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         HisabText(s.manageAccounts, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
-                        HisabText(s.manualTrackingNote, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
                     }
                     HisabTertiaryButton(
                         text = s.add,

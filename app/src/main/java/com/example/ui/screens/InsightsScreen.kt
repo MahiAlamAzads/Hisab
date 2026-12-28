@@ -503,7 +503,7 @@ fun InsightsScreen(
                     HisabStaggeredReveal(index = 1) {
                     HisabChartContainer(
                         title = s.spendingTrend,
-                        subtitle = s.tapPointInspect,
+                        subtitle = null,
                         tableRows = trendTableRows,
                         toggleContentDescription = s.toggleTableView,
                         headerTrailing = {
@@ -691,7 +691,7 @@ fun InsightsScreen(
                     HisabStaggeredReveal(index = 2) {
                     HisabChartContainer(
                         title = if (showBarMode) s.categoryComparison else s.categoryBreakdown,
-                        subtitle = if (forceComparisonBars) s.categoryBreakdown else s.tapSegmentHint,
+                        subtitle = if (forceComparisonBars) s.categoryBreakdown else null,
                         tableRows = catTableRows,
                         toggleContentDescription = s.toggleTableView,
                         headerTrailing = {
@@ -1009,8 +1009,6 @@ fun InsightsScreen(
                         HisabText("${s.estimated}: ${s.totalBalance}", style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
                         MoneyText(MoneyMath.formatMoney(estEndBalance, cur, bnDigits, privacyMasked = masked), style = MaterialTheme.typography.titleSmall, color = extra.primary)
                     }
-                    Spacer(Modifier.height(8.dp))
-                    HisabText(s.forecastDisclaimer, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
                 }
             }
         }
