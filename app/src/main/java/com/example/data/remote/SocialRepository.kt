@@ -151,6 +151,9 @@ enum class SocialValidationError {
     SELF_ACTION,
     BLOCKED,
     ALREADY_FRIENDS,
+    PENDING_OUTGOING,
+    PENDING_INCOMING,
+    RATE_LIMITED,
     MONITORING_DISABLED,
     NOT_FRIENDS,
     NO_SCOPES_SELECTED,
@@ -174,10 +177,14 @@ object SocialDomainRules {
         targetUid: String,
         friendUids: Set<String>,
         blockedEitherWay: Boolean,
+        pendingOutgoingUids: Set<String> = emptySet(),
+        pendingIncomingUids: Set<String> = emptySet(),
     ): SocialValidationError = when {
         myUid.isBlank() || targetUid.isBlank() || myUid == targetUid -> SocialValidationError.SELF_ACTION
         blockedEitherWay -> SocialValidationError.BLOCKED
         targetUid in friendUids -> SocialValidationError.ALREADY_FRIENDS
+        targetUid in pendingOutgoingUids -> SocialValidationError.PENDING_OUTGOING
+        targetUid in pendingIncomingUids -> SocialValidationError.PENDING_INCOMING
         else -> SocialValidationError.NONE
     }
 
@@ -306,12 +313,36 @@ class SocialRepository(private val db: FirebaseFirestore) {
         pubSnap.toObject(PublicProfileDoc::class.java)
     }
 
+    private val recentFriendRequestTimestamps = mutableListOf<Long>()
+
+    private fun checkAndRecordRequestRateLimit(nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val windowStart = nowMillis - REQUEST_RATE_WINDOW_MS
+        recentFriendRequestTimestamps.removeAll { it < windowStart }
+        if (recentFriendRequestTimestamps.size >= MAX_REQUESTS_PER_WINDOW) return false
+        recentFriendRequestTimestamps.add(nowMillis)
+        return true
+    }
+
     suspend fun sendFriendRequest(myProfile: PublicProfileDoc, target: PublicProfileDoc): Result<Unit> = runCatching {
         val uid = requireUid()
+        if (!checkAndRecordRequestRateLimit()) {
+            throw IllegalStateException(SocialValidationError.RATE_LIMITED.name)
+        }
         val friends = fetchMyFriends(uid).map { it.peerUid(uid) }.toSet()
         val blocked = isBlockedEitherWay(uid, target.uid)
-        val validation = SocialDomainRules.validateFriendRequest(uid, target.uid, friends, blocked)
-        require(validation == SocialValidationError.NONE) { "Cannot send friend request: $validation" }
+        val outgoingSnap = db.collection("friendRequests").document(SocialDomainRules.requestDocId(uid, target.uid)).get().await()
+        val incomingSnap = db.collection("friendRequests").document(SocialDomainRules.requestDocId(target.uid, uid)).get().await()
+        val pendingOutgoing = if (outgoingSnap.exists() && outgoingSnap.getString("status") == "PENDING") setOf(target.uid) else emptySet()
+        val pendingIncoming = if (incomingSnap.exists() && incomingSnap.getString("status") == "PENDING") setOf(target.uid) else emptySet()
+        val validation = SocialDomainRules.validateFriendRequest(
+            myUid = uid,
+            targetUid = target.uid,
+            friendUids = friends,
+            blockedEitherWay = blocked,
+            pendingOutgoingUids = pendingOutgoing,
+            pendingIncomingUids = pendingIncoming,
+        )
+        require(validation == SocialValidationError.NONE) { validation.name }
 
         val docId = SocialDomainRules.requestDocId(uid, target.uid)
         db.collection("friendRequests").document(docId).set(
@@ -398,6 +429,8 @@ class SocialRepository(private val db: FirebaseFirestore) {
         require(uid != targetUid) { "Cannot block yourself." }
         val blockId = SocialDomainRules.blockDocId(uid, targetUid)
         val edgeId = SocialDomainRules.canonicalPairId(uid, targetUid)
+        val reqOut = SocialDomainRules.requestDocId(uid, targetUid)
+        val reqIn = SocialDomainRules.requestDocId(targetUid, uid)
         val g1 = SocialDomainRules.grantDocId(uid, targetUid)
         val g2 = SocialDomainRules.grantDocId(targetUid, uid)
         db.runBatch { batch ->
@@ -410,9 +443,16 @@ class SocialRepository(private val db: FirebaseFirestore) {
                 ),
             )
             batch.delete(db.collection("friendships").document(edgeId))
+            batch.delete(db.collection("friendRequests").document(reqOut))
+            batch.delete(db.collection("friendRequests").document(reqIn))
             batch.delete(db.collection("monitoringGrants").document(g1))
             batch.delete(db.collection("monitoringGrants").document(g2))
         }.await()
+    }
+
+    private companion object {
+        const val REQUEST_RATE_WINDOW_MS = 10 * 60 * 1000L // 10 minutes
+        const val MAX_REQUESTS_PER_WINDOW = 10
     }
 
     suspend fun unblockUser(targetUid: String): Result<Unit> = runCatching {

@@ -46,7 +46,9 @@ class HisabMessagingService : FirebaseMessagingService() {
 
         CoroutineScope(Dispatchers.IO).launch {
             val prefs = PreferencesRepository(appCtx).preferences.first()
-            if (category == NotificationConstants.CAT_FRIEND_REMINDER && !prefs.notifyFriendRemindersEnabled) return@launch
+            if ((category == NotificationConstants.CAT_FRIEND_REMINDER || category == NotificationConstants.CAT_FRIEND_EVENT) &&
+                !prefs.notifyFriendRemindersEnabled && !prefs.notifySocialMonitoringEnabled
+            ) return@launch
             val dao = HisabDatabase.getInstance(appCtx).hisabDao()
             if (senderUid.isNotBlank()) {
                 val muted = dao.getAllMutedFriendsOnce().any { it.senderUid == senderUid }
@@ -69,7 +71,8 @@ class HisabMessagingService : FirebaseMessagingService() {
             val inserted = dao.insertNotificationIgnore(item)
             if (inserted != -1L) {
                 val channel = when (category) {
-                    NotificationConstants.CAT_FRIEND_REMINDER -> NotificationConstants.CH_FRIEND_REMINDERS
+                    NotificationConstants.CAT_FRIEND_REMINDER,
+                    NotificationConstants.CAT_FRIEND_EVENT -> NotificationConstants.CH_FRIEND_REMINDERS
                     NotificationConstants.CAT_BILL -> NotificationConstants.CH_BILLS
                     NotificationConstants.CAT_DEBT -> NotificationConstants.CH_DEBTS
                     NotificationConstants.CAT_MONTHLY_SUMMARY -> NotificationConstants.CH_MONTHLY_SUMMARY

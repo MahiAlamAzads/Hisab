@@ -325,6 +325,9 @@ service cloud.firestore {
         incoming().fromUid in incoming().participants &&
         incoming().toUid in incoming().participants &&
         !isBlockedEitherWay(incoming().fromUid, incoming().toUid) &&
+        !areFriends(incoming().fromUid, incoming().toUid) &&
+        !(exists(/databases/$(database)/documents/friendRequests/$(incoming().toUid + '_' + incoming().fromUid)) &&
+          get(/databases/$(database)/documents/friendRequests/$(incoming().toUid + '_' + incoming().fromUid)).data.status == 'PENDING') &&
         isValidTimestamp(incoming().createdAt) &&
         isValidTimestamp(incoming().updatedAt);
       allow update: if isSignedIn() &&
@@ -332,7 +335,8 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
         isValidTimestamp(incoming().updatedAt) &&
         (
-          (request.auth.uid == existing().toUid && incoming().status in ['ACCEPTED', 'REJECTED']) ||
+          (request.auth.uid == existing().toUid && incoming().status == 'ACCEPTED' && !isBlockedEitherWay(existing().fromUid, existing().toUid)) ||
+          (request.auth.uid == existing().toUid && incoming().status == 'REJECTED') ||
           (request.auth.uid == existing().fromUid && incoming().status == 'CANCELLED')
         );
       allow delete: if isSignedIn() && (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid);

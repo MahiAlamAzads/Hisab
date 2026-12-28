@@ -147,7 +147,9 @@ import com.example.R
 import com.example.ui.components.HisabIconPack
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
-import com.example.ui.components.ProfileTransitionOverlay
+import com.example.ui.components.SeamlessExperienceTransitionOverlay
+import com.example.ui.screens.FriendsScreen
+import com.example.i18n.friendsAndTransitionStringsFor
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemeTransitionOverlay
 import com.example.core.GreetingEngine
@@ -180,6 +182,7 @@ private enum class MoreSubRoute {
     REWARDS,
     SETTINGS,
     NOTIFICATIONS,
+    FRIENDS,
 }
 
 private enum class RootStage {
@@ -315,6 +318,10 @@ private fun HisabRoot(
             }
             NotificationConstants.ROUTE_SETTINGS_NOTIFICATIONS -> {
                 currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.NOTIFICATIONS
+            }
+            NotificationConstants.ROUTE_FRIENDS -> {
+                currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.FRIENDS
+                vm.refreshSocialState()
             }
             NotificationConstants.ROUTE_HOME -> {
                 currentTab = HisabTab.HOME; moreSubRoute = MoreSubRoute.NONE
@@ -697,6 +704,10 @@ private fun HisabRoot(
                                                     NotificationConstants.ROUTE_INSIGHTS_REPORTS -> {
                                                         currentTab = HisabTab.INSIGHTS; moreSubRoute = MoreSubRoute.NONE
                                                     }
+                                                    NotificationConstants.ROUTE_FRIENDS -> {
+                                                        moreSubRoute = MoreSubRoute.FRIENDS
+                                                        vm.refreshSocialState()
+                                                    }
                                                     else -> {
                                                         currentTab = HisabTab.HOME; moreSubRoute = MoreSubRoute.NONE
                                                     }
@@ -711,6 +722,27 @@ private fun HisabRoot(
                                             onBlockSender = vm::blockUser,
                                             onRequestEnablePermission = requestNotificationPermissionWithRationale,
                                             onOpenOsSettings = { HisabNotificationChannels.openAppNotificationSettings(context) },
+                                        )
+                                        MoreSubRoute.FRIENDS -> FriendsScreen(
+                                            isSignedIn = state.currentUser != null,
+                                            myUid = state.currentUser?.uid.orEmpty(),
+                                            socialState = state.socialState,
+                                            lookedUpPeer = state.lookedUpPeer,
+                                            lookupNotFound = state.lookupNotFound,
+                                            strings = state.strings,
+                                            onBack = { moreSubRoute = MoreSubRoute.NONE },
+                                            onRefresh = vm::refreshSocialState,
+                                            onClaimHisabId = vm::ensureHisabIdClaimed,
+                                            onLookupByHisabId = vm::lookupFriendByHisabId,
+                                            onClearLookup = vm::clearPeerLookup,
+                                            onSendFriendRequest = vm::sendFriendRequest,
+                                            onRespondFriendRequest = vm::respondFriendRequest,
+                                            onCancelFriendRequest = vm::cancelFriendRequest,
+                                            onRemoveFriend = vm::unfriend,
+                                            onBlockUser = vm::blockUser,
+                                            onUnblockUser = vm::unblockUser,
+                                            onShowMessage = vm::showStatusBanner,
+                                            onRequestSignIn = { moreSubRoute = MoreSubRoute.SETTINGS },
                                         )
                                         MoreSubRoute.THEMES -> ThemeStudioScreen(
                                             state = state,
@@ -893,6 +925,10 @@ private fun HisabRoot(
                                             onOpenSettings = { moreSubRoute = MoreSubRoute.SETTINGS },
                                             onOpenThemes = { moreSubRoute = MoreSubRoute.THEMES },
                                             onOpenRewards = { moreSubRoute = MoreSubRoute.REWARDS },
+                                            onOpenFriends = {
+                                                moreSubRoute = MoreSubRoute.FRIENDS
+                                                vm.refreshSocialState()
+                                            },
                                         )
                                     }
                                 }
@@ -974,10 +1010,11 @@ private fun HisabRoot(
             themeId = state.prefs.appliedThemeId,
             triggerNonce = state.themeSwitchNonce,
         )
-        com.example.ui.onboarding.ProfileSwitchingOverlay(
-            destinationProfile = state.prefs.experienceProfile,
+        SeamlessExperienceTransitionOverlay(
+            fromProfile = state.previousExperienceProfile,
+            toProfile = state.prefs.experienceProfile,
             triggerNonce = state.profileSwitchNonce,
-            strings = com.example.i18n.onboardingStringsFor(state.prefs.language),
+            strings = friendsAndTransitionStringsFor(state.prefs.language),
         )
         }
     }

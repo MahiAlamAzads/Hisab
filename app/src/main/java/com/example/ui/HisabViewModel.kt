@@ -74,7 +74,9 @@ import java.util.Date
 import java.util.Locale
 import com.example.i18n.AppLanguage
 import com.example.i18n.HisabStrings
+import com.example.i18n.friendsAndTransitionStringsFor
 import com.example.i18n.stringsFor
+import com.example.data.remote.SocialValidationError
 import com.example.monetization.AdAvailabilityStatus
 import com.example.monetization.AdMobRewardedAdManager
 import com.example.monetization.RewardItemType
@@ -138,6 +140,7 @@ data class HisabUiState(
     val lastDeletedTx: TransactionEntity? = null,
     val themeSwitchNonce: Int = 0,
     val profileSwitchNonce: Int = 0,
+    val previousExperienceProfile: ExperienceProfile = ExperienceProfile.PERSONAL,
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
     val isTestAdMode: Boolean = true,
@@ -209,6 +212,7 @@ private data class MetaState(
     val lastDeletedTx: TransactionEntity? = null,
     val themeSwitchNonce: Int = 0,
     val profileSwitchNonce: Int = 0,
+    val previousExperienceProfile: ExperienceProfile = ExperienceProfile.PERSONAL,
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
     val budgetAiState: BudgetAiUiState = BudgetAiUiState.Idle,
@@ -372,6 +376,7 @@ class HisabViewModel(
             lastDeletedTx = meta.lastDeletedTx,
             themeSwitchNonce = meta.themeSwitchNonce,
             profileSwitchNonce = meta.profileSwitchNonce,
+            previousExperienceProfile = meta.previousExperienceProfile,
             adAvailability = meta.adAvailability,
             adError = meta.adError,
             isTestAdMode = rewardedAdController?.isTestMode ?: true,
@@ -786,23 +791,99 @@ class HisabViewModel(
         }
     }
 
+    private var seenOutgoingRequestUids: Set<String> = emptySet()
+
     fun refreshSocialState() {
         val repo = socialRepo ?: return
-        if (metaState.value.user == null) return
+        val myUid = metaState.value.user?.uid ?: return
         viewModelScope.launch {
             metaState.value = metaState.value.copy(socialState = metaState.value.socialState.copy(isLoading = true))
             val cachedId = uiState.value.prefs.hisabId
+            val prevOutgoing = seenOutgoingRequestUids
             repo.loadSocialState(cachedId)
                 .onSuccess { snap ->
                     if (snap.myHisabId.isNotBlank() && snap.myHisabId != cachedId) {
                         prefsRepo.setHisabId(snap.myHisabId)
                     }
+                    seenOutgoingRequestUids = snap.outgoingFriendRequests.map { it.toUid }.toSet()
                     metaState.value = metaState.value.copy(socialState = snap)
+                    syncFriendNotifications(myUid = myUid, snap = snap, prevOutgoingUids = prevOutgoing)
                 }
                 .onFailure {
                     metaState.value = metaState.value.copy(socialState = metaState.value.socialState.copy(isLoading = false))
                 }
         }
+    }
+
+    private suspend fun syncFriendNotifications(
+        myUid: String,
+        snap: SocialUiSnapshot,
+        prevOutgoingUids: Set<String>,
+    ) {
+        val st = uiState.value
+        val fs = friendsAndTransitionStringsFor(st.prefs.language)
+        val allowOs = st.prefs.notifyFriendRemindersEnabled || st.prefs.notifySocialMonitoringEnabled
+        // Incoming pending friend requests — privacy-safe, zero financial details
+        for (req in snap.incomingFriendRequests) {
+            val senderName = req.fromName.ifBlank { "Hisab User" }
+            val entity = NotificationItemEntity(
+                id = "friend_req_${req.id}",
+                category = NotificationConstants.CAT_FRIEND_EVENT,
+                title = fs.notifNewFriendRequestTitle,
+                body = String.format(fs.notifNewFriendRequestBodyTemplate, senderName),
+                deepLinkRoute = NotificationConstants.ROUTE_FRIENDS,
+                deepLinkEntityId = req.id,
+                senderUid = req.fromUid,
+                senderName = senderName,
+                createdAtMillis = req.createdAt?.toDate()?.time ?: System.currentTimeMillis(),
+                dedupeKey = "friend_req_${req.id}",
+            )
+            val inserted = repository.insertNotification(entity)
+            if (inserted != -1L && allowOs && appContext != null) {
+                HisabNotifier.postSystemNotification(
+                    context = appContext,
+                    item = entity,
+                    channelId = NotificationConstants.CH_FRIEND_REMINDERS,
+                    notificationOsId = kotlin.math.abs(entity.dedupeKey.hashCode()).coerceAtLeast(4000),
+                    prefs = st.prefs,
+                )
+            }
+        }
+        // Outgoing requests that turned into friendships — privacy-safe acceptance notice
+        if (prevOutgoingUids.isNotEmpty()) {
+            for (friend in snap.friends) {
+                val peerUid = friend.peerUid(myUid)
+                if (peerUid in prevOutgoingUids) {
+                    val peerName = friend.peerName(myUid).ifBlank { "Hisab User" }
+                    val entity = NotificationItemEntity(
+                        id = "friend_acc_${friend.id}",
+                        category = NotificationConstants.CAT_FRIEND_EVENT,
+                        title = fs.notifFriendAcceptedTitle,
+                        body = String.format(fs.notifFriendAcceptedBodyTemplate, peerName),
+                        deepLinkRoute = NotificationConstants.ROUTE_FRIENDS,
+                        deepLinkEntityId = friend.id,
+                        senderUid = peerUid,
+                        senderName = peerName,
+                        createdAtMillis = System.currentTimeMillis(),
+                        dedupeKey = "friend_acc_${friend.id}",
+                    )
+                    val inserted = repository.insertNotification(entity)
+                    if (inserted != -1L && allowOs && appContext != null) {
+                        HisabNotifier.postSystemNotification(
+                            context = appContext,
+                            item = entity,
+                            channelId = NotificationConstants.CH_FRIEND_REMINDERS,
+                            notificationOsId = kotlin.math.abs(entity.dedupeKey.hashCode()).coerceAtLeast(4000),
+                            prefs = st.prefs,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun showStatusBanner(message: String) {
+        metaState.value = metaState.value.copy(statusBanner = message)
     }
 
     fun lookupFriendByHisabId(rawId: String) {
@@ -828,18 +909,28 @@ class HisabViewModel(
     fun sendFriendRequest(target: PublicProfileDoc) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
-            val s = uiState.value.strings
+            val st = uiState.value
+            val fs = friendsAndTransitionStringsFor(st.prefs.language)
             repo.sendFriendRequest(currentPublicProfile(), target)
                 .onSuccess {
                     metaState.value = metaState.value.copy(
                         lookedUpPeer = null,
                         lookupNotFound = false,
-                        statusBanner = s.friendRequestSentMsg,
+                        statusBanner = fs.friendRequestSentMsg,
                     )
                     refreshSocialState()
                 }
                 .onFailure { err ->
-                    metaState.value = metaState.value.copy(statusBanner = err.localizedMessage ?: s.failedRetryLabel)
+                    val localized = when (err.message) {
+                        SocialValidationError.SELF_ACTION.name -> fs.selfLookupError
+                        SocialValidationError.BLOCKED.name -> fs.friendRequestBlockedMsg
+                        SocialValidationError.ALREADY_FRIENDS.name -> fs.alreadyFriendsLabel
+                        SocialValidationError.PENDING_OUTGOING.name,
+                        SocialValidationError.PENDING_INCOMING.name -> fs.friendRequestDuplicateMsg
+                        SocialValidationError.RATE_LIMITED.name -> fs.friendRequestRateLimitMsg
+                        else -> fs.networkRetryHint
+                    }
+                    metaState.value = metaState.value.copy(statusBanner = localized)
                 }
         }
     }
@@ -847,40 +938,81 @@ class HisabViewModel(
     fun respondFriendRequest(req: FriendRequestDoc, accept: Boolean) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
+            val fs = friendsAndTransitionStringsFor(uiState.value.prefs.language)
             repo.respondFriendRequest(req, accept)
-            refreshSocialState()
+                .onSuccess {
+                    metaState.value = metaState.value.copy(
+                        statusBanner = if (accept) fs.friendRequestAcceptedMsg else fs.friendRequestRejectedMsg,
+                    )
+                    refreshSocialState()
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(statusBanner = fs.networkRetryHint)
+                }
         }
     }
 
     fun cancelFriendRequest(reqId: String) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
+            val fs = friendsAndTransitionStringsFor(uiState.value.prefs.language)
             repo.cancelFriendRequest(reqId)
-            refreshSocialState()
+                .onSuccess {
+                    metaState.value = metaState.value.copy(statusBanner = fs.friendRequestCancelledMsg)
+                    refreshSocialState()
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(statusBanner = fs.networkRetryHint)
+                }
         }
     }
 
     fun unfriend(friendUid: String) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
+            val fs = friendsAndTransitionStringsFor(uiState.value.prefs.language)
             repo.unfriend(friendUid)
-            refreshSocialState()
+                .onSuccess {
+                    metaState.value = metaState.value.copy(statusBanner = fs.friendRemovedMsg)
+                    refreshSocialState()
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(statusBanner = fs.networkRetryHint)
+                }
         }
     }
 
     fun blockUser(targetUid: String) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
+            val fs = friendsAndTransitionStringsFor(uiState.value.prefs.language)
             repo.blockUser(targetUid)
-            refreshSocialState()
+                .onSuccess {
+                    metaState.value = metaState.value.copy(
+                        lookedUpPeer = null,
+                        lookupNotFound = false,
+                        statusBanner = fs.userBlockedMsg,
+                    )
+                    refreshSocialState()
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(statusBanner = fs.networkRetryHint)
+                }
         }
     }
 
     fun unblockUser(targetUid: String) {
         val repo = socialRepo ?: return
         viewModelScope.launch {
+            val fs = friendsAndTransitionStringsFor(uiState.value.prefs.language)
             repo.unblockUser(targetUid)
-            refreshSocialState()
+                .onSuccess {
+                    metaState.value = metaState.value.copy(statusBanner = fs.userUnblockedMsg)
+                    refreshSocialState()
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(statusBanner = fs.networkRetryHint)
+                }
         }
     }
 
@@ -1338,18 +1470,21 @@ class HisabViewModel(
 
     fun setExperienceProfile(profile: ExperienceProfile, triggerAnimation: Boolean = true) {
         val now = System.currentTimeMillis()
-        // Debounce rapid duplicate switch taps to prevent overlapping transition animations
-        if (triggerAnimation && now - lastProfileSwitchAtMillis < 320L && profile == uiState.value.prefs.experienceProfile) {
+        val prev = uiState.value.prefs.experienceProfile
+        // Debounce rapid duplicate taps or bursts that could overlap the 2s experience transition
+        if (triggerAnimation && now - lastProfileSwitchAtMillis < 350L && profile == prev) {
             return
         }
+        val shouldAnimate = triggerAnimation && prev != profile && (now - lastProfileSwitchAtMillis >= 350L || lastProfileSwitchAtMillis == 0L)
         lastProfileSwitchAtMillis = now
         viewModelScope.launch {
-            val prev = uiState.value.prefs.experienceProfile
+            // Persist selected profile FIRST so destination dashboard state is durable before transition reveal
             prefsRepo.setExperienceProfile(profile, updatedAtMillis = now)
             val cfg = ExperienceProfileCatalog.configFor(profile)
             val curMeta = metaState.value
             metaState.value = curMeta.copy(
-                profileSwitchNonce = if (triggerAnimation && prev != profile) curMeta.profileSwitchNonce + 1 else curMeta.profileSwitchNonce,
+                previousExperienceProfile = if (prev != profile) prev else curMeta.previousExperienceProfile,
+                profileSwitchNonce = if (shouldAnimate) curMeta.profileSwitchNonce + 1 else curMeta.profileSwitchNonce,
                 statusBanner = cfg.switchDoneMessage(uiState.value.strings),
             )
             // Safely sync preference update when signed in without touching any financial records

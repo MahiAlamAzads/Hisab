@@ -549,7 +549,7 @@ private fun NotificationRowCard(
                             },
                         )
                     }
-                    if (item.category == NotificationConstants.CAT_FRIEND_REMINDER && !item.senderUid.isNullOrBlank()) {
+                    if ((item.category == NotificationConstants.CAT_FRIEND_REMINDER || item.category == NotificationConstants.CAT_FRIEND_EVENT) && !item.senderUid.isNullOrBlank()) {
                         if (isSenderMuted) {
                             DropdownMenuItem(
                                 text = { HisabText(strings.unmuteSenderAction) },
@@ -607,5 +607,6 @@ private fun notificationVisuals(
     NotificationConstants.CAT_BUDGET -> Triple(Icons.Outlined.AccountBalanceWallet, warning, strings.notifCatBudgets)
     NotificationConstants.CAT_MONTHLY_SUMMARY -> Triple(Icons.Outlined.Assessment, primary, strings.notifCatMonthly)
     NotificationConstants.CAT_FRIEND_REMINDER -> Triple(Icons.Outlined.PeopleOutline, primary, strings.notifCatFriend)
+    NotificationConstants.CAT_FRIEND_EVENT -> Triple(Icons.Outlined.PeopleOutline, primary, strings.notifCatFriend)
     else -> Triple(Icons.Outlined.NotificationsActive, primary, strings.notificationsTitle)
 }

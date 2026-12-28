@@ -32,6 +32,7 @@ object NotificationConstants {
     const val CAT_BUDGET = "BUDGET"
     const val CAT_MONTHLY_SUMMARY = "MONTHLY_SUMMARY"
     const val CAT_FRIEND_REMINDER = "FRIEND_REMINDER"
+    const val CAT_FRIEND_EVENT = "FRIEND_EVENT"
     const val CAT_SYSTEM = "SYSTEM"
 
     // Deep-link routes
@@ -42,6 +43,7 @@ object NotificationConstants {
     const val ROUTE_PLAN_BUDGETS = "PLAN_BUDGETS"
     const val ROUTE_INSIGHTS_REPORTS = "INSIGHTS_REPORTS"
     const val ROUTE_SPLITTER_GROUPS = "SPLITTER_GROUPS"
+    const val ROUTE_FRIENDS = "FRIENDS"
     const val ROUTE_SETTINGS_NOTIFICATIONS = "SETTINGS_NOTIFICATIONS"
 
     // Intent extras

@@ -68,6 +68,7 @@ import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalHisabModeDesignSystem
 import com.example.ui.theme.LocalReducedMotion
+import com.example.i18n.friendsAndTransitionStringsFor
 
 @Composable
 fun MoreHubScreen(
@@ -80,8 +81,10 @@ fun MoreHubScreen(
     onOpenSettings: () -> Unit,
     onOpenThemes: () -> Unit = {},
     onOpenRewards: () -> Unit = {},
+    onOpenFriends: () -> Unit = {},
 ) {
     val s = state.strings
+    val fs = friendsAndTransitionStringsFor(state.prefs.language)
     val extra = LocalHisabExtraColors.current
     val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
@@ -374,6 +377,21 @@ fun MoreHubScreen(
                             },
                             onClick = onOpenAccounts,
                             testTag = "more_item_accounts",
+                        )
+                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
+                        val incomingFriendCount = state.socialState.incomingFriendRequests.size
+                        MoreDestinationRow(
+                            title = fs.friendsScreenTitle,
+                            subtitle = fs.moreFriendsEntryDesc,
+                            iconRes = R.drawable.ic_tool_splitter,
+                            iconTint = extra.primary,
+                            iconBg = extra.primarySoft,
+                            badge = if (incomingFriendCount > 0) {
+                                if (bnDigits) MoneyMath.toBanglaDigits("$incomingFriendCount") else "$incomingFriendCount"
+                            } else null,
+                            badgeUrgent = incomingFriendCount > 0,
+                            onClick = onOpenFriends,
+                            testTag = "more_item_friends",
                         )
                         HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
                         MoreDestinationRow(

@@ -495,3 +495,151 @@ test("FCM tokens are strictly private and friendReminders enforce friendship, mu
     })
   );
 });
+
+test("Friend System blocks self/duplicate/reverse-duplicate requests, accept-after-block, and private data access between accepted friends", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const past = new Date(Date.now() - 3000);
+
+  // Seed private financial documents for Bob & public profiles for Alice/Bob
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const admin = ctx.firestore();
+    await admin.collection("publicProfiles").doc(ALICE_UID).set({
+      uid: ALICE_UID, hisabId: "AAAA23456", displayName: "Alice", photoDataUri: "", monitoringEnabled: false, updatedAt: past,
+    });
+    await admin.collection("publicProfiles").doc(BOB_UID).set({
+      uid: BOB_UID, hisabId: "BBBB23456", displayName: "Bob", photoDataUri: "", monitoringEnabled: false, updatedAt: past,
+    });
+    await admin.collection("users").doc(BOB_UID).collection("accounts").doc("acc_b1").set({
+      userId: BOB_UID, name: "Cash", accountType: "CASH", currency: "BDT", openingBalanceMinor: 500000, isArchived: false, createdAt: past, updatedAt: past,
+    });
+    await admin.collection("users").doc(BOB_UID).collection("transactions").doc("tx_b1").set({
+      userId: BOB_UID, txType: "EXPENSE", amountMinor: 12000, originalCurrency: "BDT", reportingAmountMinor: 12000, reportingCurrency: "BDT", exchangeRate: "1.0", accountId: "acc_b1", txTimestampMillis: Date.now() - 1000, createdAt: past, updatedAt: past,
+    });
+    await admin.collection("users").doc(BOB_UID).collection("budgets").doc("bud_b1").set({
+      userId: BOB_UID, categoryId: "cat_food", monthKey: "2026-12", limitMinor: 500000, currency: "BDT", createdAt: past, updatedAt: past,
+    });
+    await admin.collection("users").doc(BOB_UID).collection("journal").doc("jrn_b1").set({
+      userId: BOB_UID, title: "Private note", content: "Personal reflection", createdAt: past, updatedAt: past,
+    });
+    await admin.collection("users").doc(BOB_UID).collection("fcmTokens").doc("tok_b1").set({
+      token: "fcm_bob_private_token_1234567890", platform: "android", updatedAt: past,
+    });
+  });
+
+  // Self friend request is DENIED
+  await assertFails(
+    aliceDb.collection("friendRequests").doc(`${ALICE_UID}_${ALICE_UID}`).set({
+      fromUid: ALICE_UID, fromHisabId: "AAAA23456", fromName: "Alice",
+      toUid: ALICE_UID, toHisabId: "AAAA23456", toName: "Alice",
+      status: "PENDING", participants: [ALICE_UID, ALICE_UID],
+      createdAt: past, updatedAt: past,
+    })
+  );
+
+  // Alice sends valid request to Bob
+  const reqAB = aliceDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`);
+  await assertSucceeds(
+    reqAB.set({
+      fromUid: ALICE_UID, fromHisabId: "AAAA23456", fromName: "Alice",
+      toUid: BOB_UID, toHisabId: "BBBB23456", toName: "Bob",
+      status: "PENDING", participants: [ALICE_UID, BOB_UID],
+      createdAt: past, updatedAt: past,
+    })
+  );
+
+  // Reverse-duplicate PENDING request (Bob -> Alice while Alice -> Bob is PENDING) is DENIED
+  await assertFails(
+    bobDb.collection("friendRequests").doc(`${BOB_UID}_${ALICE_UID}`).set({
+      fromUid: BOB_UID, fromHisabId: "BBBB23456", fromName: "Bob",
+      toUid: ALICE_UID, toHisabId: "AAAA23456", toName: "Alice",
+      status: "PENDING", participants: [BOB_UID, ALICE_UID],
+      createdAt: past, updatedAt: past,
+    })
+  );
+
+  // Sender Alice cannot accept her own outgoing request
+  await assertFails(
+    aliceDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`).update({
+      status: "ACCEPTED", updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Outsider Eve cannot read, reject, or delete Alice->Bob request
+  await assertFails(eveDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`).get());
+  await assertFails(eveDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`).delete());
+
+  // Bob accepts and creates friendship atomically
+  const acceptBatch = bobDb.batch();
+  acceptBatch.update(bobDb.collection("friendRequests").doc(`${ALICE_UID}_${BOB_UID}`), {
+    status: "ACCEPTED", updatedAt: new Date(Date.now() - 500),
+  });
+  acceptBatch.set(bobDb.collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`), {
+    users: [ALICE_UID, BOB_UID],
+    uid1: ALICE_UID, uid1Name: "Alice", uid1HisabId: "AAAA23456", uid1PhotoDataUri: "",
+    uid2: BOB_UID, uid2Name: "Bob", uid2HisabId: "BBBB23456", uid2PhotoDataUri: "",
+    createdAt: past,
+  });
+  await assertSucceeds(acceptBatch.commit());
+
+  // Duplicate request while already friends is DENIED
+  await assertFails(
+    bobDb.collection("friendRequests").doc(`${BOB_UID}_${ALICE_UID}`).set({
+      fromUid: BOB_UID, fromHisabId: "BBBB23456", fromName: "Bob",
+      toUid: ALICE_UID, toHisabId: "AAAA23456", toName: "Alice",
+      status: "PENDING", participants: [BOB_UID, ALICE_UID],
+      createdAt: past, updatedAt: past,
+    })
+  );
+
+  // CRITICAL PRIVACY GUARANTEE: Accepted friend Alice CANNOT read ANY of Bob's private financial data
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("accounts").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("accounts").doc("acc_b1").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("transactions").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("transactions").doc("tx_b1").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("budgets").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("budgets").doc("bud_b1").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("journal").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("journal").doc("jrn_b1").get());
+  await assertFails(aliceDb.collection("users").doc(BOB_UID).collection("fcmTokens").get());
+
+  // Eve cannot delete friendship between Alice and Bob
+  await assertFails(eveDb.collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`).delete());
+
+  // Alice removes friend Bob cleanly
+  await assertSucceeds(aliceDb.collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`).delete());
+
+  // Test accept-after-block rejection (Eve sends to Alice, Alice blocks Eve, Eve's request cannot be accepted)
+  await assertSucceeds(
+    eveDb.collection("friendRequests").doc(`${EVE_UID}_${ALICE_UID}`).set({
+      fromUid: EVE_UID, fromHisabId: "EEEE23456", fromName: "Eve",
+      toUid: ALICE_UID, toHisabId: "AAAA23456", toName: "Alice",
+      status: "PENDING", participants: [EVE_UID, ALICE_UID],
+      createdAt: past, updatedAt: past,
+    })
+  );
+  await assertSucceeds(
+    aliceDb.collection("blocks").doc(`${ALICE_UID}_${EVE_UID}`).set({
+      blockerUid: ALICE_UID, blockedUid: EVE_UID, createdAt: past,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("friendRequests").doc(`${EVE_UID}_${ALICE_UID}`).update({
+      status: "ACCEPTED", updatedAt: new Date(Date.now() - 200),
+    })
+  );
+  // Blocked Eve cannot send new request to Alice
+  await assertFails(
+    eveDb.collection("friendRequests").doc(`${EVE_UID}_${ALICE_UID}`).set({
+      fromUid: EVE_UID, fromHisabId: "EEEE23456", fromName: "Eve",
+      toUid: ALICE_UID, toHisabId: "AAAA23456", toName: "Alice",
+      status: "PENDING", participants: [EVE_UID, ALICE_UID],
+      createdAt: new Date(Date.now() - 100), updatedAt: new Date(Date.now() - 100),
+    })
+  );
+  // Only blocker Alice can unblock Eve
+  await assertFails(eveDb.collection("blocks").doc(`${ALICE_UID}_${EVE_UID}`).delete());
+  await assertSucceeds(aliceDb.collection("blocks").doc(`${ALICE_UID}_${EVE_UID}`).delete());
+});
+
