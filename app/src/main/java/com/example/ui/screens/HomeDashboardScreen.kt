@@ -19,7 +19,10 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -159,7 +163,7 @@ private enum class HomeOverviewRange {
     MONTH,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeDashboardScreen(
     state: HisabUiState,
@@ -542,173 +546,153 @@ fun HomeDashboardScreen(
                     .velocityTilt()
                     .testTag("home_hero_card"),
             ) {
+                // Header row: title + profile badge (wrapping cleanly as whole pills) with only the overflow button trailing
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            HisabText(
-                                text = selectedAccount?.name ?: profileCfg.heroBalanceTitle(s),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White.copy(alpha = 0.88f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (selectedAccount == null) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = profileAccent.copy(alpha = 0.24f),
-                                    border = BorderStroke(1.dp, profileAccent.copy(alpha = 0.45f)),
-                                    modifier = Modifier.testTag("home_hero_profile_badge"),
-                                ) {
-                                    HisabText(
-                                        text = profileCfg.title(s),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        if (selectedAccount != null) {
-                            Box(
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { selectedAccountId = null }
-                                    .testTag("home_reset_account_filter"),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = Color.White.copy(alpha = 0.14f),
-                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        HisabText(
-                                            text = s.allAccountsLabel,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Icon(Icons.Outlined.Close, contentDescription = s.reset, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    }
-                                }
-                            }
-                        } else {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    FlowRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HisabText(
+                            text = selectedAccount?.name ?: profileCfg.heroBalanceTitle(s),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (selectedAccount == null) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = profileAccent.copy(alpha = 0.24f),
+                                border = BorderStroke(1.dp, profileAccent.copy(alpha = 0.45f)),
+                                modifier = Modifier.testTag("home_hero_profile_badge"),
                             ) {
                                 HisabText(
-                                    text = profileCfg.heroContextLabel(s),
+                                    text = profileCfg.title(s),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFFCBD5E1),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
-                                if (state.activePeriodWindow.isPartialInitialMonth) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = Color.White.copy(alpha = 0.14f),
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
-                                        modifier = Modifier.testTag("home_partial_month_badge"),
-                                    ) {
-                                        HisabText(
-                                            text = s.partialFirstMonthBadge,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
                             }
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box {
+                        HisabIconActionButton(
+                            icon = Icons.Outlined.MoreVert,
+                            contentDescription = s.moreOptions,
+                            onClick = { heroMenuOpen = true },
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.testTag("home_hero_menu_button"),
+                        )
+                        HisabOriginMenu(
+                            expanded = heroMenuOpen,
+                            onDismissRequest = { heroMenuOpen = false },
+                            items = listOf(
+                                HisabOriginMenuItem(
+                                    label = s.viewSafeToSpend,
+                                    icon = Icons.Outlined.Info,
+                                    testTag = "hero_menu_safe_spend",
+                                    onClick = { showSafeDialog = true },
+                                ),
+                                HisabOriginMenuItem(
+                                    label = s.accountsTitle,
+                                    icon = Icons.Outlined.AccountBalanceWallet,
+                                    testTag = "hero_menu_accounts",
+                                    onClick = onOpenAccounts,
+                                ),
+                                HisabOriginMenuItem(
+                                    label = s.privacyMode,
+                                    icon = if (masked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                                    testTag = "hero_menu_privacy",
+                                    onClick = onTogglePrivacy,
+                                ),
+                                HisabOriginMenuItem(
+                                    label = s.navLedger,
+                                    icon = Icons.AutoMirrored.Outlined.ReceiptLong,
+                                    testTag = "hero_menu_ledger",
+                                    onClick = onOpenLedger,
+                                ),
+                            ),
+                        )
+                    }
+                }
+
+                // Full-width context line so "First partial month" never wraps vertically
+                if (selectedAccount != null) {
+                    Spacer(Modifier.height(2.dp))
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { selectedAccountId = null }
+                            .testTag("home_reset_account_filter"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
                         Surface(
-                            onClick = { showSafeDialog = true },
-                            interactionSource = safeInteraction,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = Color.White.copy(alpha = 0.14f),
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .scale(safeScale)
-                                .testTag("safe_to_spend_pill"),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                MoneyText(
-                                    text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}${s.perDaySuffix}",
-                                    style = MaterialTheme.typography.labelMedium,
+                                HisabText(
+                                    text = s.allAccountsLabel,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Spacer(Modifier.width(5.dp))
-                                Icon(
-                                    Icons.Outlined.Info,
-                                    contentDescription = s.safeToSpendTitle,
-                                    tint = Color(0xFF93C5FD),
-                                    modifier = Modifier.size(15.dp),
-                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(Icons.Outlined.Close, contentDescription = s.reset, tint = Color.White, modifier = Modifier.size(12.dp))
                             }
                         }
-                        Box {
-                            HisabIconActionButton(
-                                icon = Icons.Outlined.MoreVert,
-                                contentDescription = s.moreOptions,
-                                onClick = { heroMenuOpen = true },
-                                tint = Color.White.copy(alpha = 0.92f),
-                                modifier = Modifier.testTag("home_hero_menu_button"),
-                            )
-                            HisabOriginMenu(
-                                expanded = heroMenuOpen,
-                                onDismissRequest = { heroMenuOpen = false },
-                                items = listOf(
-                                    HisabOriginMenuItem(
-                                        label = s.viewSafeToSpend,
-                                        icon = Icons.Outlined.Info,
-                                        testTag = "hero_menu_safe_spend",
-                                        onClick = { showSafeDialog = true },
-                                    ),
-                                    HisabOriginMenuItem(
-                                        label = s.accountsTitle,
-                                        icon = Icons.Outlined.AccountBalanceWallet,
-                                        testTag = "hero_menu_accounts",
-                                        onClick = onOpenAccounts,
-                                    ),
-                                    HisabOriginMenuItem(
-                                        label = s.privacyMode,
-                                        icon = if (masked) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
-                                        testTag = "hero_menu_privacy",
-                                        onClick = onTogglePrivacy,
-                                    ),
-                                    HisabOriginMenuItem(
-                                        label = s.navLedger,
-                                        icon = Icons.AutoMirrored.Outlined.ReceiptLong,
-                                        testTag = "hero_menu_ledger",
-                                        onClick = onOpenLedger,
-                                    ),
-                                ),
-                            )
+                    }
+                } else {
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HisabText(
+                            text = profileCfg.heroContextLabel(s),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFCBD5E1),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (state.activePeriodWindow.isPartialInitialMonth) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = Color.White.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                modifier = Modifier.testTag("home_partial_month_badge"),
+                            ) {
+                                HisabText(
+                                    text = s.partialFirstMonthBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 MoneyText(
                     text = MoneyMath.formatMoney(
@@ -721,6 +705,40 @@ fun HomeDashboardScreen(
                     style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Bold,
                 )
+
+                Spacer(Modifier.height(10.dp))
+
+                // Safe-to-Spend pill placed on its own full-width row so it never compresses the title or badges
+                Surface(
+                    onClick = { showSafeDialog = true },
+                    interactionSource = safeInteraction,
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.White.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .scale(safeScale)
+                        .testTag("safe_to_spend_pill"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MoneyText(
+                            text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}${s.perDaySuffix}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = s.safeToSpendTitle,
+                            tint = Color(0xFF93C5FD),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
 
                 Spacer(Modifier.height(if (isStudentMode) 16.dp else 14.dp))
 
@@ -798,58 +816,120 @@ fun HomeDashboardScreen(
                             border = BorderStroke(1.dp, mode.primaryAccent.copy(alpha = 0.28f)),
                             modifier = Modifier.fillMaxWidth().testTag("pro_hero_kpi_strip"),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    HeroMetricItem(
-                                        label = "↑ ${s.income}",
-                                        value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                                        color = heroIncomeColor,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeroMetricItem(
-                                        label = "↓ ${s.expense}",
-                                        value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                                        color = heroExpenseColor,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeroMetricItem(
-                                        label = s.netFlow,
-                                        value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
-                                        color = heroNetColor,
-                                        modifier = Modifier.weight(1f),
-                                        alignEnd = true,
-                                    )
-                                }
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    HeroMetricItem(
-                                        label = s.proSavingsRateLabel,
-                                        value = "${if (bnDigits) MoneyMath.toBanglaDigits("$savingsRatePct") else "$savingsRatePct"}%",
-                                        color = if (savingsRatePct >= 15) heroIncomeColor else mode.secondaryAccent,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeroMetricItem(
-                                        label = s.proDailyRunRateLabel,
-                                        value = MoneyMath.formatMoney(dailyRunRate, cur, bnDigits, privacyMasked = masked),
-                                        color = Color.White.copy(alpha = 0.92f),
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    HeroMetricItem(
-                                        label = s.proAccountsActiveLabel,
-                                        value = if (bnDigits) MoneyMath.toBanglaDigits("$activeAccountCount") else "$activeAccountCount",
-                                        color = mode.primaryAccent,
-                                        modifier = Modifier.weight(0.7f),
-                                        alignEnd = true,
-                                    )
+                                val useThreeCol = maxWidth >= 340.dp
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (useThreeCol) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = "↑ ${s.income}",
+                                                value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroIncomeColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = "↓ ${s.expense}",
+                                                value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroExpenseColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = s.netFlow,
+                                                value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                                color = heroNetColor,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = s.proSavingsRateLabel,
+                                                value = "${if (bnDigits) MoneyMath.toBanglaDigits("$savingsRatePct") else "$savingsRatePct"}%",
+                                                color = if (savingsRatePct >= 15) heroIncomeColor else mode.secondaryAccent,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = s.proDailyRunRateLabel,
+                                                value = MoneyMath.formatMoney(dailyRunRate, cur, bnDigits, privacyMasked = masked),
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = s.proAccountsActiveLabel,
+                                                value = if (bnDigits) MoneyMath.toBanglaDigits("$activeAccountCount") else "$activeAccountCount",
+                                                color = mode.primaryAccent,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = "↑ ${s.income}",
+                                                value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroIncomeColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = "↓ ${s.expense}",
+                                                value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroExpenseColor,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = s.netFlow,
+                                                value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                                color = heroNetColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = s.proSavingsRateLabel,
+                                                value = "${if (bnDigits) MoneyMath.toBanglaDigits("$savingsRatePct") else "$savingsRatePct"}%",
+                                                color = if (savingsRatePct >= 15) heroIncomeColor else mode.secondaryAccent,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = s.proDailyRunRateLabel,
+                                                value = MoneyMath.formatMoney(dailyRunRate, cur, bnDigits, privacyMasked = masked),
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = s.proAccountsActiveLabel,
+                                                value = if (bnDigits) MoneyMath.toBanglaDigits("$activeAccountCount") else "$activeAccountCount",
+                                                color = mode.primaryAccent,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -862,31 +942,79 @@ fun HomeDashboardScreen(
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
+                            BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                HeroMetricItem(
-                                    label = "↑ ${s.income}",
-                                    value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                                    color = heroIncomeColor,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                HeroMetricItem(
-                                    label = "↓ ${s.expense}",
-                                    value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                                    color = heroExpenseColor,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                HeroMetricItem(
-                                    label = s.netFlow,
-                                    value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
-                                    color = heroNetColor,
-                                    modifier = Modifier.weight(1f),
-                                    alignEnd = true,
-                                )
+                                if (maxWidth >= 280.dp) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        HeroMetricItem(
+                                            label = "↑ ${s.income}",
+                                            value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                            color = heroIncomeColor,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeroMetricItem(
+                                            label = "↓ ${s.expense}",
+                                            value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                            color = heroExpenseColor,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        HeroMetricItem(
+                                            label = s.netFlow,
+                                            value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                            color = heroNetColor,
+                                            modifier = Modifier.weight(1f),
+                                            alignEnd = true,
+                                        )
+                                    }
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            HeroMetricItem(
+                                                label = "↑ ${s.income}",
+                                                value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroIncomeColor,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            HeroMetricItem(
+                                                label = "↓ ${s.expense}",
+                                                value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                                color = heroExpenseColor,
+                                                modifier = Modifier.weight(1f),
+                                                alignEnd = true,
+                                            )
+                                        }
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            HisabText(
+                                                text = s.netFlow,
+                                                color = Color(0xFFCBD5E1),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            MoneyText(
+                                                text = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                                color = heroNetColor,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1101,26 +1229,30 @@ fun HomeDashboardScreen(
                                     color = cardBg,
                                     border = BorderStroke(if (isSelected) 1.5.dp else mode.borderWidth, cardBorder),
                                     modifier = Modifier
-                                        .width(if (isProMode) 148.dp else 160.dp)
+                                        .width(if (isProMode) 156.dp else 168.dp)
                                         .animateItem()
                                         .scale(accScale * selectedLiftScale)
                                         .velocityTilt(maxDegrees = 3.2f)
                                         .testTag("home_account_card_${acc.id}"),
                                 ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         HisabAccountBadge(
                                             accountType = acc.accountType,
                                             size = 34.dp,
                                             contentDescription = acc.name,
                                         )
-                                        Spacer(Modifier.width(10.dp))
                                         HisabText(
                                             text = acc.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             color = extra.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
                                         )
                                     }
                                     Spacer(Modifier.height(10.dp))
@@ -1207,7 +1339,7 @@ fun HomeDashboardScreen(
                                     HomeOverviewRange.MONTH to "home_range_30d",
                                 ),
                                 compact = true,
-                                modifier = Modifier.width(128.dp),
+                                modifier = Modifier.widthIn(min = 128.dp, max = 200.dp),
                             )
                         }
                     },
@@ -1316,10 +1448,17 @@ fun HomeDashboardScreen(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onOpenBudgets)
                                 .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            HisabText(overallBudget.name, style = MaterialTheme.typography.titleSmall, color = extra.textPrimary)
+                            HisabText(
+                                overallBudget.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = extra.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
                             MoneyText(
                                 text = "${MoneyMath.formatMoney(spent, cur, bnDigits, privacyMasked = masked)} / ${MoneyMath.formatMoney(overallBudget.limitMinor, cur, bnDigits, privacyMasked = masked)}",
                                 style = MaterialTheme.typography.labelMedium,
@@ -1370,7 +1509,7 @@ fun HomeDashboardScreen(
                             )
                         }
                         Spacer(Modifier.width(12.dp))
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             HisabText(
                                 text = if (isBn) topInsight.titleBn else topInsight.titleEn,
                                 style = MaterialTheme.typography.titleSmall,
@@ -1530,10 +1669,17 @@ fun HomeDashboardScreen(
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HisabText(s.safeToSpendTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary)
+                    HisabText(
+                        text = s.safeToSpendTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = extra.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = if (bd.onTrack) extra.incomeSoft else extra.warningSoft,
@@ -1544,6 +1690,8 @@ fun HomeDashboardScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = if (bd.onTrack) extra.income else extra.warning,
                             fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -1811,6 +1959,7 @@ private fun HomeDuesCard(
                             color = extra.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (items.isNotEmpty()) {
                             Spacer(Modifier.width(6.dp))
@@ -2225,8 +2374,16 @@ private fun SecondaryQuickPill(
 
 @Composable
 private fun BreakdownRow(label: String, value: String) {
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        HisabText(label, style = MaterialTheme.typography.bodyMedium)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HisabText(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.weight(1f),
+        )
         MoneyText(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
     }
 }

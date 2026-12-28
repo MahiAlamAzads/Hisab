@@ -17,6 +17,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -119,37 +121,58 @@ fun HisabChartContainer(
     var showTable by remember { mutableStateOf(false) }
 
     HisabCard(modifier = modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                HisabText(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = extra.textPrimary,
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    HisabText(
-                        text = subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = extra.textSecondary,
-                    )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val stackTrailing = headerTrailing != null && maxWidth < 330.dp
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        HisabText(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extra.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            HisabText(
+                                text = subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (!stackTrailing && headerTrailing != null) {
+                            Box(modifier = Modifier.widthIn(max = 168.dp)) {
+                                headerTrailing()
+                            }
+                        }
+                        if (tableRows.isNotEmpty()) {
+                            if (!stackTrailing && headerTrailing != null) {
+                                Spacer(Modifier.width(4.dp))
+                            }
+                            HisabIconActionButton(
+                                icon = if (showTable) Icons.Outlined.BarChart else Icons.Outlined.TableChart,
+                                contentDescription = toggleContentDescription,
+                                selected = showTable,
+                                onClick = { showTable = !showTable },
+                                modifier = Modifier.testTag("chart_table_toggle_${title.hashCode()}"),
+                            )
+                        }
+                    }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                headerTrailing?.invoke()
-                if (tableRows.isNotEmpty()) {
-                    Spacer(Modifier.width(4.dp))
-                    HisabIconActionButton(
-                        icon = if (showTable) Icons.Outlined.BarChart else Icons.Outlined.TableChart,
-                        contentDescription = toggleContentDescription,
-                        selected = showTable,
-                        onClick = { showTable = !showTable },
-                        modifier = Modifier.testTag("chart_table_toggle_${title.hashCode()}"),
-                    )
+                if (stackTrailing && headerTrailing != null) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        headerTrailing()
+                    }
                 }
             }
         }
