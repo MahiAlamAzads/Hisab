@@ -62,6 +62,21 @@ data class UserPreferences(
     val notifyBillsEnabled: Boolean = true,
     val notifyBudgetAlertsEnabled: Boolean = true,
     val notifySocialMonitoringEnabled: Boolean = true,
+    val notifyDailyEntryEnabled: Boolean = true,
+    val notifyDailyEntryHour: Int = 20,
+    val notifyDailyEntryMinute: Int = 30,
+    val notifyDailyEntryFrequency: String = "DAILY", // DAILY, WEEKDAYS, WEEKLY
+    val notifyDebtsEnabled: Boolean = true,
+    val notifyGoalsEnabled: Boolean = true,
+    val notifyMonthlySummaryEnabled: Boolean = true,
+    val notifyFriendRemindersEnabled: Boolean = true,
+    val quietHoursEnabled: Boolean = true,
+    val quietHoursStartHour: Int = 22,
+    val quietHoursEndHour: Int = 7,
+    val notifPermissionRationaleShown: Boolean = false,
+    val companionHistoryJson: String = "",
+    val friendReminderDailyCount: Int = 0,
+    val friendReminderDayKey: String = "",
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
     fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
@@ -103,6 +118,22 @@ class PreferencesRepository(private val context: Context) {
         val NOTIFY_BILLS = booleanPreferencesKey("notify_bills")
         val NOTIFY_BUDGETS = booleanPreferencesKey("notify_budgets")
         val NOTIFY_SOCIAL = booleanPreferencesKey("notify_social")
+        val NOTIFY_DAILY_ENABLED = booleanPreferencesKey("notify_daily_enabled")
+        val NOTIFY_DAILY_HOUR = intPreferencesKey("notify_daily_hour")
+        val NOTIFY_DAILY_MINUTE = intPreferencesKey("notify_daily_minute")
+        val NOTIFY_DAILY_FREQUENCY = stringPreferencesKey("notify_daily_frequency")
+        val NOTIFY_DEBTS = booleanPreferencesKey("notify_debts")
+        val NOTIFY_GOALS = booleanPreferencesKey("notify_goals")
+        val NOTIFY_MONTHLY_SUMMARY = booleanPreferencesKey("notify_monthly_summary")
+        val NOTIFY_FRIEND_REMINDERS = booleanPreferencesKey("notify_friend_reminders")
+        val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
+        val QUIET_HOURS_START = intPreferencesKey("quiet_hours_start_hour")
+        val QUIET_HOURS_END = intPreferencesKey("quiet_hours_end_hour")
+        val NOTIF_RATIONALE_SHOWN = booleanPreferencesKey("notif_rationale_shown")
+        val COMPANION_HISTORY_JSON = stringPreferencesKey("companion_history_json")
+        val FRIEND_REMINDER_COUNT = intPreferencesKey("friend_reminder_daily_count")
+        val FRIEND_REMINDER_DAY_KEY = stringPreferencesKey("friend_reminder_day_key")
+        val FRIEND_REMINDER_COOLDOWNS = stringPreferencesKey("friend_reminder_cooldowns_json")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
@@ -157,6 +188,21 @@ class PreferencesRepository(private val context: Context) {
             notifyBillsEnabled = prefs[Keys.NOTIFY_BILLS] ?: true,
             notifyBudgetAlertsEnabled = prefs[Keys.NOTIFY_BUDGETS] ?: true,
             notifySocialMonitoringEnabled = prefs[Keys.NOTIFY_SOCIAL] ?: true,
+            notifyDailyEntryEnabled = prefs[Keys.NOTIFY_DAILY_ENABLED] ?: true,
+            notifyDailyEntryHour = (prefs[Keys.NOTIFY_DAILY_HOUR] ?: 20).coerceIn(0, 23),
+            notifyDailyEntryMinute = (prefs[Keys.NOTIFY_DAILY_MINUTE] ?: 30).coerceIn(0, 59),
+            notifyDailyEntryFrequency = prefs[Keys.NOTIFY_DAILY_FREQUENCY] ?: "DAILY",
+            notifyDebtsEnabled = prefs[Keys.NOTIFY_DEBTS] ?: true,
+            notifyGoalsEnabled = prefs[Keys.NOTIFY_GOALS] ?: true,
+            notifyMonthlySummaryEnabled = prefs[Keys.NOTIFY_MONTHLY_SUMMARY] ?: true,
+            notifyFriendRemindersEnabled = prefs[Keys.NOTIFY_FRIEND_REMINDERS] ?: true,
+            quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: true,
+            quietHoursStartHour = (prefs[Keys.QUIET_HOURS_START] ?: 22).coerceIn(0, 23),
+            quietHoursEndHour = (prefs[Keys.QUIET_HOURS_END] ?: 7).coerceIn(0, 23),
+            notifPermissionRationaleShown = prefs[Keys.NOTIF_RATIONALE_SHOWN] ?: false,
+            companionHistoryJson = prefs[Keys.COMPANION_HISTORY_JSON] ?: "",
+            friendReminderDailyCount = prefs[Keys.FRIEND_REMINDER_COUNT] ?: 0,
+            friendReminderDayKey = prefs[Keys.FRIEND_REMINDER_DAY_KEY] ?: "",
         )
     }
 
@@ -423,6 +469,60 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.NOTIFY_BUDGETS] = budgets
             it[Keys.NOTIFY_SOCIAL] = social
         }
+    }
+
+    suspend fun setFullNotificationPreferences(
+        dailyEnabled: Boolean,
+        dailyHour: Int,
+        dailyMinute: Int,
+        dailyFrequency: String,
+        bills: Boolean,
+        debts: Boolean,
+        goals: Boolean,
+        budgets: Boolean,
+        monthlySummary: Boolean,
+        friendReminders: Boolean,
+        social: Boolean,
+        quietEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int,
+    ) {
+        context.hisabPrefsStore.edit {
+            it[Keys.NOTIFY_DAILY_ENABLED] = dailyEnabled
+            it[Keys.NOTIFY_DAILY_HOUR] = dailyHour.coerceIn(0, 23)
+            it[Keys.NOTIFY_DAILY_MINUTE] = dailyMinute.coerceIn(0, 59)
+            it[Keys.NOTIFY_DAILY_FREQUENCY] = dailyFrequency.takeIf { f -> f in setOf("DAILY", "WEEKDAYS", "WEEKLY") } ?: "DAILY"
+            it[Keys.NOTIFY_BILLS] = bills
+            it[Keys.NOTIFY_DEBTS] = debts
+            it[Keys.NOTIFY_GOALS] = goals
+            it[Keys.NOTIFY_BUDGETS] = budgets
+            it[Keys.NOTIFY_MONTHLY_SUMMARY] = monthlySummary
+            it[Keys.NOTIFY_FRIEND_REMINDERS] = friendReminders
+            it[Keys.NOTIFY_SOCIAL] = social
+            it[Keys.QUIET_HOURS_ENABLED] = quietEnabled
+            it[Keys.QUIET_HOURS_START] = quietStartHour.coerceIn(0, 23)
+            it[Keys.QUIET_HOURS_END] = quietEndHour.coerceIn(0, 23)
+        }
+    }
+
+    suspend fun markNotifPermissionRationaleShown() {
+        context.hisabPrefsStore.edit { it[Keys.NOTIF_RATIONALE_SHOWN] = true }
+    }
+
+    suspend fun saveCompanionHistoryJson(json: String) {
+        context.hisabPrefsStore.edit { it[Keys.COMPANION_HISTORY_JSON] = json.take(4000) }
+    }
+
+    suspend fun recordFriendReminderSent(dayKey: String, countForDay: Int, cooldownsJson: String) {
+        context.hisabPrefsStore.edit {
+            it[Keys.FRIEND_REMINDER_DAY_KEY] = dayKey
+            it[Keys.FRIEND_REMINDER_COUNT] = countForDay
+            it[Keys.FRIEND_REMINDER_COOLDOWNS] = cooldownsJson.take(4000)
+        }
+    }
+
+    val friendReminderCooldownsJson: Flow<String> = context.hisabPrefsStore.data.map {
+        it[Keys.FRIEND_REMINDER_COOLDOWNS] ?: ""
     }
 
     suspend fun setPin(pin: String) {

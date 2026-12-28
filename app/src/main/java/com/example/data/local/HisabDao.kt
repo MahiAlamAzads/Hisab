@@ -179,6 +179,52 @@ interface HisabDao {
     @Query("DELETE FROM shared_group_adjustments WHERE groupId = :groupId")
     suspend fun deleteAdjustmentsByGroup(groupId: String)
 
+    // Notifications & Companion (v5)
+    @Query("SELECT * FROM notification_items ORDER BY createdAtMillis DESC")
+    fun observeNotifications(): Flow<List<NotificationItemEntity>>
+
+    @Query("SELECT * FROM notification_items ORDER BY createdAtMillis DESC")
+    suspend fun getAllNotificationsOnce(): List<NotificationItemEntity>
+
+    @Query("SELECT COUNT(*) FROM notification_items WHERE isRead = 0")
+    fun observeUnreadNotificationCount(): Flow<Int>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM notification_items WHERE dedupeKey = :dedupeKey)")
+    suspend fun hasNotificationDedupeKey(dedupeKey: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNotificationIgnore(item: NotificationItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNotification(item: NotificationItemEntity)
+
+    @Query("UPDATE notification_items SET isRead = 1 WHERE id = :id")
+    suspend fun markNotificationRead(id: String)
+
+    @Query("UPDATE notification_items SET isRead = 1 WHERE isRead = 0")
+    suspend fun markAllNotificationsRead()
+
+    @Query("DELETE FROM notification_items WHERE id = :id")
+    suspend fun deleteNotificationById(id: String)
+
+    @Query("DELETE FROM notification_items")
+    suspend fun clearNotifications()
+
+    @Query("SELECT * FROM friend_mutes ORDER BY mutedAtMillis DESC")
+    fun observeMutedFriends(): Flow<List<FriendMuteEntity>>
+
+    @Query("SELECT * FROM friend_mutes")
+    suspend fun getAllMutedFriendsOnce(): List<FriendMuteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMutedFriend(mute: FriendMuteEntity)
+
+    @Query("DELETE FROM friend_mutes WHERE senderUid = :senderUid")
+    suspend fun deleteMutedFriend(senderUid: String)
+
+    @Query("DELETE FROM friend_mutes")
+    suspend fun clearMutedFriends()
+
     // Reset all user tables on account deletion
     @Query("DELETE FROM transactions")
     suspend fun clearTransactions()
@@ -247,5 +293,7 @@ interface HisabDao {
         clearSharedExpenses()
         clearSharedMembers()
         clearSharedGroups()
+        clearNotifications()
+        clearMutedFriends()
     }
 }

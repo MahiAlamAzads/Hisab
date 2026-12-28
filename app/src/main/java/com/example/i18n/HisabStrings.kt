@@ -700,6 +700,68 @@ interface HisabStrings {
     val settlementRecordedMsg: String
     val adjustmentRecordedMsg: String
     val ownerOnlyActionMsg: String
+    // Smart Notification & Companion System
+    val notificationCenterTitle: String
+    val filterAll: String
+    val filterUnread: String
+    val markRead: String
+    val markAllRead: String
+    val clearAllNotifications: String
+    val clearNotificationsConfirm: String
+    val quietHoursActiveBanner: String
+    val notifPermissionTitle: String
+    val notifPermissionBenefitBody: String
+    val enableNotificationsAction: String
+    val openSystemSettingsAction: String
+    val notifPermissionDeniedNote: String
+    val muteSenderAction: String
+    val unmuteSenderAction: String
+    val senderMutedMsg: String
+    val senderUnmutedMsg: String
+    val blockSenderAction: String
+    val emptyNotificationsHint: String
+    val notifCatDailyEntry: String
+    val notifCatBills: String
+    val notifCatDebts: String
+    val notifCatGoals: String
+    val notifCatBudgets: String
+    val notifCatMonthly: String
+    val notifCatFriend: String
+    val notifyDailyEntryLabel: String
+    val notifyDailyTimeLabel: String
+    val notifyDailyFrequencyLabel: String
+    val freqDaily: String
+    val freqWeekdays: String
+    val freqWeekly: String
+    val notifyDebtsLabel: String
+    val notifyGoalsLabel: String
+    val notifyMonthlySummaryLabel: String
+    val notifyFriendRemindersLabel: String
+    val quietHoursTitle: String
+    val quietHoursSubtitle: String
+    val quietHoursStartLabel: String
+    val quietHoursEndLabel: String
+    val sendTestNotificationAction: String
+    val testNotificationSentMsg: String
+    val testNotificationDeniedMsg: String
+    val notifBestEffortNote: String
+    val companionNextTip: String
+    val companionTitle: String
+    val friendlyReminderAction: String
+    val reminderToPrefix: String
+    val reminderLinkAccountHint: String
+    val reminderPreviewLabel: String
+    val sendReminderNow: String
+    val reminderSentSuccess: String
+    val reminderCooldownError: String
+    val reminderDailyLimitError: String
+    val reminderBlockedError: String
+    val reminderSignInRequired: String
+    val reminderCustomMessageLabel: String
+    val mutedBadgeLabel: String
+    val openNotificationCenterAction: String
+    val notifTimePickerTitle: String
+    val notifPermissionLater: String
 }
 
 fun stringsFor(language: AppLanguage): HisabStrings = if (language == AppLanguage.BN) BanglaStrings else EnglishStrings
@@ -1442,6 +1504,67 @@ object EnglishStrings : HisabStrings {
     override val settlementRecordedMsg = "Settlement recorded"
     override val adjustmentRecordedMsg = "Balance adjustment logged"
     override val ownerOnlyActionMsg = "Only the group owner can remove members"
+    override val notificationCenterTitle = "Notifications"
+    override val filterAll = "All"
+    override val filterUnread = "Unread"
+    override val markRead = "Mark read"
+    override val markAllRead = "Mark all read"
+    override val clearAllNotifications = "Clear all"
+    override val clearNotificationsConfirm = "Clear all notification history? Your active reminders will stay scheduled."
+    override val quietHoursActiveBanner = "Quiet hours are active — non-urgent alerts are held quietly."
+    override val notifPermissionTitle = "Stay on top of your money"
+    override val notifPermissionBenefitBody = "Allow notifications so Hisab can send your daily logging nudge, upcoming bill alerts, goal milestones, and friendly reminders from friends—even when the app is closed."
+    override val enableNotificationsAction = "Enable Notifications"
+    override val openSystemSettingsAction = "Open Settings"
+    override val notifPermissionDeniedNote = "Notifications are turned off in device settings. Hisab still works normally—turn them on anytime for outside-app reminders."
+    override val muteSenderAction = "Mute reminders from sender"
+    override val unmuteSenderAction = "Unmute sender"
+    override val senderMutedMsg = "Reminders from this friend are muted"
+    override val senderUnmutedMsg = "Reminders from this friend are unmuted"
+    override val blockSenderAction = "Block sender"
+    override val emptyNotificationsHint = "You're all caught up! Smart reminders, milestones, and friend nudges will appear here."
+    override val notifCatDailyEntry = "Daily Entry"
+    override val notifCatBills = "Bills"
+    override val notifCatDebts = "Debts"
+    override val notifCatGoals = "Goals"
+    override val notifCatBudgets = "Budgets"
+    override val notifCatMonthly = "Monthly"
+    override val notifCatFriend = "Friends"
+    override val notifyDailyEntryLabel = "Daily expense-entry reminder"
+    override val notifyDailyTimeLabel = "Daily reminder time"
+    override val notifyDailyFrequencyLabel = "Frequency"
+    override val freqDaily = "Every day"
+    override val freqWeekdays = "Weekdays"
+    override val freqWeekly = "Weekly"
+    override val notifyDebtsLabel = "Debt & receivable reminders"
+    override val notifyGoalsLabel = "Savings goal milestones"
+    override val notifyMonthlySummaryLabel = "Monthly closing & summary"
+    override val notifyFriendRemindersLabel = "Friend money reminders"
+    override val quietHoursTitle = "Quiet hours (Do Not Disturb)"
+    override val quietHoursSubtitle = "Pause alert sounds and pop-ups during your chosen sleep or focus hours."
+    override val quietHoursStartLabel = "Starts"
+    override val quietHoursEndLabel = "Ends"
+    override val sendTestNotificationAction = "Send test notification"
+    override val testNotificationSentMsg = "Test notification sent"
+    override val testNotificationDeniedMsg = "Allow notification permission first to preview alerts outside the app"
+    override val notifBestEffortNote = "Delivery timing depends on Android battery optimization and system settings. Cross-device closed-app push delivery requires a deployed server-side Cloud Function."
+    override val companionNextTip = "Another tip"
+    override val companionTitle = "Hisab Companion"
+    override val friendlyReminderAction = "Friendly reminder"
+    override val reminderToPrefix = "To:"
+    override val reminderLinkAccountHint = "Add this friend using their Hisab ID in Settings → Friends to send an in-app reminder directly."
+    override val reminderPreviewLabel = "Message preview"
+    override val sendReminderNow = "Send reminder"
+    override val reminderSentSuccess = "Friendly reminder sent!"
+    override val reminderCooldownError = "You already sent a reminder for this recently. Please wait 24 hours."
+    override val reminderDailyLimitError = "Daily limit reached (5 friend reminders per day). Try again tomorrow."
+    override val reminderBlockedError = "Unable to send reminder to this user."
+    override val reminderSignInRequired = "Sign in with Google to send friend reminders."
+    override val reminderCustomMessageLabel = "Add a short friendly note (optional)"
+    override val mutedBadgeLabel = "Muted"
+    override val openNotificationCenterAction = "Open Notification Center"
+    override val notifTimePickerTitle = "Choose daily reminder time"
+    override val notifPermissionLater = "Not now"
 }
 
 object BanglaStrings : HisabStrings {
@@ -2178,4 +2301,65 @@ object BanglaStrings : HisabStrings {
     override val settlementRecordedMsg = "পরিশোধ সংরক্ষিত হয়েছে"
     override val adjustmentRecordedMsg = "সমন্বয় লগে যুক্ত হয়েছে"
     override val ownerOnlyActionMsg = "শুধুমাত্র গ্রুপের মালিক সদস্য সরাতে পারবেন"
+    override val notificationCenterTitle = "নোটিফিকেশন সেন্টার"
+    override val filterAll = "সব"
+    override val filterUnread = "অপঠিত"
+    override val markRead = "পঠিত করুন"
+    override val markAllRead = "সব পঠিত করুন"
+    override val clearAllNotifications = "সব মুছুন"
+    override val clearNotificationsConfirm = "সব নোটিফিকেশনের তালিকা মুছে ফেলতে চান? আপনার চালু থাকা রিমাইন্ডারগুলো ঠিকই চালু থাকবে।"
+    override val quietHoursActiveBanner = "কোয়ায়েট আওয়ার চালু আছে — এখন সাধারণ সতর্কতাগুলো নীরবে জমা থাকবে।"
+    override val notifPermissionTitle = "সময়মতো হিসাব রাখুন"
+    override val notifPermissionBenefitBody = "নোটিফিকেশন চালু করলে অ্যাপ বন্ধ থাকলেও প্রতিদিনের হিসাব লেখার রিমাইন্ডার, বকেয়া বিলের সতর্কতা, সঞ্চয়ের মাইলফলক ও বন্ধুর ভদ্র রিমাইন্ডার পেয়ে যাবেন।"
+    override val enableNotificationsAction = "নোটিফিকেশন চালু করুন"
+    override val openSystemSettingsAction = "সেটিংস খুলুন"
+    override val notifPermissionDeniedNote = "ফোনের সেটিংসে নোটিফিকেশন বন্ধ আছে। অ্যাপ স্বাভাবিকভাবেই চলবে—বাহিরের রিমাইন্ডার পেতে চাইলে যেকোনো সময় চালু করতে পারেন।"
+    override val muteSenderAction = "এই বন্ধুর রিমাইন্ডার মিউট করুন"
+    override val unmuteSenderAction = "আনমিউট করুন"
+    override val senderMutedMsg = "এই বন্ধুর রিমাইন্ডার মিউট করা হয়েছে"
+    override val senderUnmutedMsg = "এই বন্ধুর রিমাইন্ডার আবার চালু হয়েছে"
+    override val blockSenderAction = "ব্লক করুন"
+    override val emptyNotificationsHint = "সব কিছু আপ-টু-ডেট! রিমাইন্ডার, মাইলফলক ও বন্ধুর মেসেজ এখানে দেখা যাবে।"
+    override val notifCatDailyEntry = "দৈনিক হিসাব"
+    override val notifCatBills = "বিল"
+    override val notifCatDebts = "দেনা-পাওনা"
+    override val notifCatGoals = "লক্ষ্য"
+    override val notifCatBudgets = "বাজেট"
+    override val notifCatMonthly = "মাসিক"
+    override val notifCatFriend = "বন্ধু"
+    override val notifyDailyEntryLabel = "প্রতিদিনের খরচ লেখার রিমাইন্ডার"
+    override val notifyDailyTimeLabel = "দৈনিক রিমাইন্ডারের সময়"
+    override val notifyDailyFrequencyLabel = "কতবার পাঠাবে"
+    override val freqDaily = "প্রতিদিন"
+    override val freqWeekdays = "কর্মদিবসে"
+    override val freqWeekly = "সাপ্তাহিক"
+    override val notifyDebtsLabel = "দেনা ও পাওনা রিমাইন্ডার"
+    override val notifyGoalsLabel = "সঞ্চয়ের লক্ষ্যের মাইলফলক"
+    override val notifyMonthlySummaryLabel = "মাস শেষের সারসংক্ষেপ"
+    override val notifyFriendRemindersLabel = "বন্ধুদের টাকার রিমাইন্ডার"
+    override val quietHoursTitle = "কোয়ায়েট আওয়ার (নীরব সময়)"
+    override val quietHoursSubtitle = "ঘুম বা কাজের সময়ে নোটিফিকেশনের শব্দ ও পপ-আপ বন্ধ রাখুন।"
+    override val quietHoursStartLabel = "শুরু"
+    override val quietHoursEndLabel = "শেষ"
+    override val sendTestNotificationAction = "টেস্ট নোটিফিকেশন পাঠান"
+    override val testNotificationSentMsg = "টেস্ট নোটিফিকেশন পাঠানো হয়েছে"
+    override val testNotificationDeniedMsg = "বাইরে নোটিফিকেশন দেখতে আগে অনুমতি চালু করুন"
+    override val notifBestEffortNote = "ফোনের ব্যাটারি সেভার ও সিস্টেম সেটিংসের ওপর নোটিফিকেশন পৌঁছানোর সময় নির্ভর করে। অ্যাপ বন্ধ থাকা অবস্থায় অন্য ডিভাইসে তাৎক্ষণিক পুশ পাঠাতে সার্ভার-সাইড ক্লাউড ফাংশন প্রয়োজন।"
+    override val companionNextTip = "আরেকটি টিপস"
+    override val companionTitle = "হিসাব সঙ্গী"
+    override val friendlyReminderAction = "ভদ্র রিমাইন্ডার"
+    override val reminderToPrefix = "প্রাপক:"
+    override val reminderLinkAccountHint = "সরাসরি ইন-অ্যাপ রিমাইন্ডার পাঠাতে সেটিংস → বন্ধু অংশে তাঁর Hisab ID দিয়ে যুক্ত করুন।"
+    override val reminderPreviewLabel = "মেসেজ প্রিভিউ"
+    override val sendReminderNow = "রিমাইন্ডার পাঠান"
+    override val reminderSentSuccess = "ভদ্র রিমাইন্ডার পাঠানো হয়েছে!"
+    override val reminderCooldownError = "কিছুক্ষণ আগেই রিমাইন্ডার পাঠানো হয়েছে। ২৪ ঘণ্টা পরে আবার চেষ্টা করুন।"
+    override val reminderDailyLimitError = "আজকের সীমা পূর্ণ হয়েছে (দিনে সর্বোচ্চ ৫টি)। আগামীকাল চেষ্টা করুন।"
+    override val reminderBlockedError = "এই ব্যবহারকারীকে রিমাইন্ডার পাঠানো যাচ্ছে না।"
+    override val reminderSignInRequired = "বন্ধুকে রিমাইন্ডার পাঠাতে গুগল দিয়ে সাইন ইন করুন।"
+    override val reminderCustomMessageLabel = "ছোট একটি নোট যোগ করুন (ঐচ্ছিক)"
+    override val mutedBadgeLabel = "মিউট"
+    override val openNotificationCenterAction = "নোটিফিকেশন সেন্টার খুলুন"
+    override val notifTimePickerTitle = "দৈনিক রিমাইন্ডারের সময় বেছে নিন"
+    override val notifPermissionLater = "এখন নয়"
 }

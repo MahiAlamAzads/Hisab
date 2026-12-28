@@ -407,3 +407,91 @@ test("Shared expense groups enforce participant privacy, owner-only updates, and
   await assertSucceeds(bobDb.collection("sharedGroups").doc("grp_coxs_bazar").collection("adjustments").get());
   await assertFails(eveDb.collection("sharedGroups").doc("grp_coxs_bazar").collection("adjustments").get());
 });
+
+test("FCM tokens are strictly private and friendReminders enforce friendship, mute, block, and payload safety", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const past = new Date(Date.now() - 3000);
+
+  // Alice saves her FCM token; Bob & Eve cannot read or steal it
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_hash_123").set({
+      token: "fcm_valid_sample_token_1234567890",
+      platform: "android",
+      updatedAt: past,
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("fcmTokens").doc("tok_hash_123").get());
+  await assertFails(eveDb.collection("users").doc(ALICE_UID).collection("fcmTokens").get());
+
+  // Seed accepted friendship between Alice and Bob
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("friendships").doc(`${ALICE_UID}_${BOB_UID}`).set({
+      users: [ALICE_UID, BOB_UID],
+      uid1: ALICE_UID, uid1Name: "Alice", uid1HisabId: "AAAA23456", uid1PhotoDataUri: "",
+      uid2: BOB_UID, uid2Name: "Bob", uid2HisabId: "BBBB23456", uid2PhotoDataUri: "",
+      createdAt: past,
+    });
+  });
+
+  // Stranger Eve cannot send reminder to Bob
+  await assertFails(
+    eveDb.collection("friendReminders").doc("frem_eve_1").set({
+      fromUid: EVE_UID, fromName: "Eve", toUid: BOB_UID,
+      contextType: "DEBT", refEntityId: "debt_1", presetId: "chai_nudge",
+      title: "Hi", messageText: "Send money", deepLinkRoute: "PLAN_DEBTS",
+      status: "SENT", createdAtMillis: Date.now() - 1000, createdAt: past,
+    })
+  );
+
+  // Extra private financial field is rejected
+  await assertFails(
+    aliceDb.collection("friendReminders").doc("frem_bad_1").set({
+      fromUid: ALICE_UID, fromName: "Alice", toUid: BOB_UID,
+      contextType: "DEBT", refEntityId: "debt_1", presetId: "chai_nudge",
+      title: "Friendly nudge", messageText: "Chai time!", deepLinkRoute: "PLAN_DEBTS",
+      status: "SENT", createdAtMillis: Date.now() - 1000, createdAt: past,
+      senderBalanceMinor: 999999,
+    })
+  );
+
+  // Valid friend reminder succeeds; Eve cannot read; recipient can mark READ; message body cannot be tampered
+  const remRef = aliceDb.collection("friendReminders").doc("frem_ok_1");
+  await assertSucceeds(
+    remRef.set({
+      fromUid: ALICE_UID, fromName: "Alice", toUid: BOB_UID,
+      contextType: "DEBT", refEntityId: "debt_1", presetId: "chai_nudge",
+      title: "Friendly nudge from Alice", messageText: "Chai-time reminder whenever easy!",
+      deepLinkRoute: "PLAN_DEBTS", status: "SENT",
+      createdAtMillis: Date.now() - 1000, createdAt: past,
+    })
+  );
+  await assertFails(eveDb.collection("friendReminders").doc("frem_ok_1").get());
+  await assertSucceeds(
+    bobDb.collection("friendReminders").doc("frem_ok_1").update({
+      status: "READ", updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    bobDb.collection("friendReminders").doc("frem_ok_1").update({
+      messageText: "Tampered", updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Once Bob mutes Alice, further reminders from Alice are denied server-side
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("mutedSenders").doc(ALICE_UID).set({
+      senderUid: ALICE_UID, mutedAt: past,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("friendReminders").doc("frem_muted_1").set({
+      fromUid: ALICE_UID, fromName: "Alice", toUid: BOB_UID,
+      contextType: "DEBT", refEntityId: "debt_2", presetId: "chai_nudge",
+      title: "Friendly nudge from Alice", messageText: "Ping!",
+      deepLinkRoute: "PLAN_DEBTS", status: "SENT",
+      createdAtMillis: Date.now() - 1000, createdAt: past,
+    })
+  );
+});

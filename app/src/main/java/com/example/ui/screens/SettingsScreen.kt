@@ -137,6 +137,27 @@ fun SettingsScreen(
     onBudgetCycleStartDayChange: (Int) -> Unit = {},
     onZeroBasedChange: (Boolean) -> Unit = {},
     onNotificationsConfigChange: (Boolean, Boolean, Boolean) -> Unit = { _, _, _ -> },
+    onFullNotificationsConfigChange: (
+        dailyEnabled: Boolean,
+        dailyHour: Int,
+        dailyMinute: Int,
+        dailyFrequency: String,
+        bills: Boolean,
+        debts: Boolean,
+        goals: Boolean,
+        budgets: Boolean,
+        monthlySummary: Boolean,
+        friendReminders: Boolean,
+        social: Boolean,
+        quietEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int,
+    ) -> Unit = { _, _, _, _, bills, _, _, budgets, _, _, social, _, _, _ ->
+        onNotificationsConfigChange(bills, budgets, social)
+    },
+    onRequestNotificationPermission: () -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
+    onOpenNotificationCenter: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -394,6 +415,10 @@ fun SettingsScreen(
                     expanded = notificationsExpanded,
                     onToggleExpanded = { notificationsExpanded = !notificationsExpanded },
                     onSaveNotifications = onNotificationsConfigChange,
+                    onSaveFullNotifications = onFullNotificationsConfigChange,
+                    onRequestEnablePermission = onRequestNotificationPermission,
+                    onSendTestNotification = onSendTestNotification,
+                    onOpenNotificationCenter = onOpenNotificationCenter,
                 )
             }
         }

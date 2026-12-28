@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Balance
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PersonRemove
 import androidx.compose.material3.AlertDialog
@@ -65,6 +66,15 @@ fun SharedGroupsWorkspace(
     onDeleteGroupExpense: (expenseId: String) -> Unit,
     onRecordSettlement: (group: SharedGroupEntity, fromMember: SharedGroupMemberEntity, toMember: SharedGroupMemberEntity, amountMinor: Long, note: String) -> Unit,
     onAddBalanceAdjustment: (group: SharedGroupEntity, member: SharedGroupMemberEntity, deltaMinor: Long, reason: String) -> Unit,
+    onSendFriendReminder: (
+        targetUid: String?,
+        targetName: String,
+        contextType: String,
+        refEntityId: String,
+        presetId: String,
+        messageText: String,
+        deepLinkRoute: String,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
@@ -82,6 +92,7 @@ fun SharedGroupsWorkspace(
     var showAddExpenseDialog by remember { mutableStateOf(false) }
     var showSettlementDialog by remember { mutableStateOf(false) }
     var showAdjustmentDialog by remember { mutableStateOf(false) }
+    var reminderMemberTarget by remember { mutableStateOf<Pair<SharedGroupMemberEntity, Long>?>(null) }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -249,6 +260,15 @@ fun SharedGroupsWorkspace(
                                 color = netColor,
                             )
                         }
+                        if (summary.netMinor < 0L && (summary.member.uid.isNullOrBlank() || summary.member.uid != myUid)) {
+                            HisabIconActionButton(
+                                icon = Icons.Outlined.NotificationsActive,
+                                contentDescription = s.friendlyReminderAction,
+                                tint = extra.primary,
+                                onClick = { reminderMemberTarget = summary.member to (-summary.netMinor) },
+                                modifier = Modifier.testTag("remind_member_${summary.member.memberKey}"),
+                            )
+                        }
                         if (canManageMembers && summary.member.role != SharedExpenseEngine.ROLE_OWNER) {
                             HisabIconActionButton(
                                 icon = Icons.Outlined.PersonRemove,
@@ -399,6 +419,31 @@ fun SharedGroupsWorkspace(
             }
 
             // Dialogs
+            reminderMemberTarget?.let { (member, owedMinor) ->
+                FriendReminderDialog(
+                    targetName = member.displayName,
+                    targetUid = member.uid,
+                    senderName = state.effectiveDisplayName,
+                    amountFormatted = MoneyMath.formatMoney(owedMinor, cur, bnDigits),
+                    contextTitle = activeGroup.name,
+                    isBangla = state.prefs.language == com.example.i18n.AppLanguage.BN,
+                    strings = s,
+                    onDismiss = { reminderMemberTarget = null },
+                    onSendExplicitly = { presetId, _, body ->
+                        reminderMemberTarget = null
+                        onSendFriendReminder(
+                            member.uid,
+                            member.displayName,
+                            "SHARED_GROUP",
+                            activeGroup.id,
+                            presetId,
+                            body,
+                            com.example.notifications.NotificationConstants.ROUTE_SPLITTER_GROUPS,
+                        )
+                    },
+                )
+            }
+
             if (showAddMemberDialog) {
                 var newMemberName by remember { mutableStateOf("") }
                 AlertDialog(

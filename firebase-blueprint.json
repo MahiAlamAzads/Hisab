@@ -301,6 +301,48 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["groupId", "memberKey", "memberName", "amountDeltaMinor", "reason", "actorUid", "actorName", "createdAt"]
+    },
+    "FcmToken": {
+      "title": "FcmToken",
+      "description": "Owner-only FCM device registration token (never exposed to friends or other users)",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string" },
+        "platform": { "type": "string", "enum": ["android"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "platform", "updatedAt"]
+    },
+    "MutedSender": {
+      "title": "MutedSender",
+      "description": "Owner-only record blocking friend-to-friend reminders from a specific sender",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "mutedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderUid", "mutedAt"]
+    },
+    "FriendReminder": {
+      "title": "FriendReminder",
+      "description": "Explicit friend-to-friend money reminder with zero private wallet or balance leakage",
+      "type": "object",
+      "properties": {
+        "fromUid": { "type": "string" },
+        "fromName": { "type": "string" },
+        "toUid": { "type": "string" },
+        "contextType": { "type": "string", "enum": ["DEBT", "SHARED_GROUP"] },
+        "refEntityId": { "type": "string" },
+        "presetId": { "type": "string" },
+        "title": { "type": "string" },
+        "messageText": { "type": "string" },
+        "deepLinkRoute": { "type": "string" },
+        "status": { "type": "string", "enum": ["SENT", "READ", "DISMISSED"] },
+        "createdAtMillis": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUid", "fromName", "toUid", "contextType", "refEntityId", "presetId", "title", "messageText", "deepLinkRoute", "status", "createdAtMillis", "createdAt"]
     }
   },
   "firestore": {
@@ -375,6 +417,18 @@
     "/sharedGroups/{groupId}/adjustments/{adjustmentId}": {
       "schema": { "$ref": "#/entities/SharedGroupAdjustment" },
       "description": "Immutable append-only group balance adjustment audit logs"
+    },
+    "/users/{userId}/fcmTokens/{tokenId}": {
+      "schema": { "$ref": "#/entities/FcmToken" },
+      "description": "Private owner-only FCM registration tokens"
+    },
+    "/users/{userId}/mutedSenders/{senderUid}": {
+      "schema": { "$ref": "#/entities/MutedSender" },
+      "description": "Private owner-only muted reminder senders list"
+    },
+    "/friendReminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/FriendReminder" },
+      "description": "Explicit friend-to-friend money reminders restricted to friends or shared group members"
     }
   }
 }

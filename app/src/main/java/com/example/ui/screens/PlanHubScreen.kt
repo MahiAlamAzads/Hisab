@@ -97,6 +97,11 @@ import com.example.R
 import com.example.ui.components.HisabAccountBadge
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabToolBadge
+import androidx.compose.material.icons.outlined.NotificationsActive
+import com.example.companion.CompanionEngine
+import com.example.notifications.NotificationConstants
+import com.example.ui.components.CompanionBannerCard
+import com.example.ui.components.FriendReminderDialog
 import com.example.ui.components.HisabIconActionButton
 import com.example.ui.components.HisabLiquidHeartButton
 import com.example.ui.components.HisabPrimaryButton
@@ -142,6 +147,16 @@ fun PlanHubScreen(
     onAdjustGoal: (SavingsGoalEntity, Long) -> Unit,
     onDeleteGoal: (String) -> Unit,
     onToggleFavorite: (String) -> Unit = {},
+    onCompanionDisplayed: (messageId: String, topicName: String) -> Unit = { _, _ -> },
+    onSendFriendReminder: (
+        targetUid: String?,
+        targetName: String,
+        contextType: String,
+        refEntityId: String,
+        presetId: String,
+        messageText: String,
+        deepLinkRoute: String,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     BackHandler(onBack = onBack)
 
@@ -165,6 +180,7 @@ fun PlanHubScreen(
     var showDebtDialog by remember { mutableStateOf(false) }
     var showGoalDialog by remember { mutableStateOf(false) }
     var repayTarget by remember { mutableStateOf<DebtEntity?>(null) }
+    var reminderDebtTarget by remember { mutableStateOf<DebtEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
     Column(
@@ -238,6 +254,18 @@ fun PlanHubScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        item {
+                            val budgetTopic = remember(state.budgets, state.transactions, state.clockNowMillis, activeTz) {
+                                CompanionEngine.topicForBudgets(state.budgets, state.transactions, state.clockNowMillis, activeTz)
+                            }
+                            CompanionBannerCard(
+                                topic = budgetTopic,
+                                isBangla = isBn,
+                                historyJson = state.prefs.companionHistoryJson,
+                                strings = s,
+                                onMessageDisplayed = onCompanionDisplayed,
+                            )
+                        }
                         item {
                             HisabStaggeredReveal(index = 0) {
                                 HisabCard(glass = true, modifier = Modifier.velocityTilt(maxDegrees = 3.5f)) {
@@ -584,6 +612,18 @@ fun PlanHubScreen(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         item {
+                            val billTopic = remember(state.bills, state.clockNowMillis) {
+                                CompanionEngine.topicForBills(state.bills, state.clockNowMillis)
+                            }
+                            CompanionBannerCard(
+                                topic = billTopic,
+                                isBangla = isBn,
+                                historyJson = state.prefs.companionHistoryJson,
+                                strings = s,
+                                onMessageDisplayed = onCompanionDisplayed,
+                            )
+                        }
+                        item {
                             HisabStaggeredReveal(index = 0) {
                             HisabCard(modifier = Modifier.velocityTilt(maxDegrees = 3.5f)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -766,6 +806,18 @@ fun PlanHubScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        item {
+                            val debtTopic = remember(state.debts) {
+                                CompanionEngine.topicForDebts(state.debts)
+                            }
+                            CompanionBannerCard(
+                                topic = debtTopic,
+                                isBangla = isBn,
+                                historyJson = state.prefs.companionHistoryJson,
+                                strings = s,
+                                onMessageDisplayed = onCompanionDisplayed,
+                            )
+                        }
                         item {
                             HisabStaggeredReveal(index = 0) {
                                 val debtDueItems = remember(state.bills, state.debts, state.accounts, state.accountBalances) {
@@ -1001,6 +1053,15 @@ fun PlanHubScreen(
                                                 )
                                             }
                                         }
+                                        if (!debt.settled && isLent) {
+                                            HisabIconActionButton(
+                                                icon = androidx.compose.material.icons.Icons.Outlined.NotificationsActive,
+                                                contentDescription = s.friendlyReminderAction,
+                                                onClick = { reminderDebtTarget = debt },
+                                                tint = extra.primary,
+                                                modifier = Modifier.testTag("remind_debt_${debt.id}"),
+                                            )
+                                        }
                                         if (!debt.settled) {
                                             HisabTertiaryButton(
                                                 text = s.recordRepayment,
@@ -1030,6 +1091,18 @@ fun PlanHubScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
+                        item {
+                            val goalTopic = remember(state.goals) {
+                                CompanionEngine.topicForGoals(state.goals)
+                            }
+                            CompanionBannerCard(
+                                topic = goalTopic,
+                                isBangla = isBn,
+                                historyJson = state.prefs.companionHistoryJson,
+                                strings = s,
+                                onMessageDisplayed = onCompanionDisplayed,
+                            )
+                        }
                         item {
                             HisabPrimaryButton(
                                 text = s.addGoal,
@@ -1689,6 +1762,35 @@ fun PlanHubScreen(
                 }) { HisabText(s.save, style = MaterialTheme.typography.labelLarge, color = extra.primary) }
             },
             dismissButton = { TextButton({ showDebtDialog = false }) { HisabText(s.cancel, style = MaterialTheme.typography.labelLarge, color = extra.textSecondary) } },
+        )
+    }
+
+    reminderDebtTarget?.let { debt ->
+        val myUid = state.currentUser?.uid.orEmpty()
+        val matchedFriend = state.socialState.friends.firstOrNull { f ->
+            f.peerName(myUid).equals(debt.personName.trim(), ignoreCase = true)
+        }
+        FriendReminderDialog(
+            targetName = debt.personName,
+            targetUid = matchedFriend?.peerUid(myUid),
+            senderName = state.effectiveDisplayName,
+            amountFormatted = MoneyMath.formatMoney(debt.remainingMinor, debt.currency, bnDigits),
+            contextTitle = debt.notes.ifBlank { debt.personName },
+            isBangla = isBn,
+            strings = s,
+            onDismiss = { reminderDebtTarget = null },
+            onSendExplicitly = { presetId, _, body ->
+                reminderDebtTarget = null
+                onSendFriendReminder(
+                    matchedFriend?.peerUid(myUid),
+                    debt.personName,
+                    "DEBT",
+                    debt.id,
+                    presetId,
+                    body,
+                    NotificationConstants.ROUTE_PLAN_DEBTS,
+                )
+            },
         )
     }
 

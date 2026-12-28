@@ -361,7 +361,12 @@ class HisabSmartFinanceUpgradeTest {
         }
 
         val migratedDb = androidx.room.Room.databaseBuilder(context, HisabDatabase::class.java, dbName)
-            .addMigrations(HisabDatabase.MIGRATION_1_2, HisabDatabase.MIGRATION_2_3, HisabDatabase.MIGRATION_3_4)
+            .addMigrations(
+                HisabDatabase.MIGRATION_1_2,
+                HisabDatabase.MIGRATION_2_3,
+                HisabDatabase.MIGRATION_3_4,
+                HisabDatabase.MIGRATION_4_5,
+            )
             .allowMainThreadQueries()
             .build()
 

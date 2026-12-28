@@ -74,6 +74,15 @@ fun SharedSplitterScreen(
     onDeleteGroupExpense: (expenseId: String) -> Unit = {},
     onRecordSettlement: (group: SharedGroupEntity, fromMember: SharedGroupMemberEntity, toMember: SharedGroupMemberEntity, amountMinor: Long, note: String) -> Unit = { _, _, _, _, _ -> },
     onAddBalanceAdjustment: (group: SharedGroupEntity, member: SharedGroupMemberEntity, deltaMinor: Long, reason: String) -> Unit = { _, _, _, _ -> },
+    onSendFriendReminder: (
+        targetUid: String?,
+        targetName: String,
+        contextType: String,
+        refEntityId: String,
+        presetId: String,
+        messageText: String,
+        deepLinkRoute: String,
+    ) -> Unit = { _, _, _, _, _, _, _ -> },
 ) {
     BackHandler(onBack = onBack)
 
@@ -155,6 +164,7 @@ fun SharedSplitterScreen(
                     onDeleteGroupExpense = onDeleteGroupExpense,
                     onRecordSettlement = onRecordSettlement,
                     onAddBalanceAdjustment = onAddBalanceAdjustment,
+                    onSendFriendReminder = onSendFriendReminder,
                 )
             }
         } else {

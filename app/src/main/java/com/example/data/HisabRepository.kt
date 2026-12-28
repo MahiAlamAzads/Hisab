@@ -9,9 +9,11 @@ import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
 import com.example.data.local.DebtEntity
 import com.example.data.local.DefaultSeedData
+import com.example.data.local.FriendMuteEntity
 import com.example.data.local.HisabDao
 import com.example.data.local.JournalEntryEntity
 import com.example.data.local.MonthlyReportSnapshotEntity
+import com.example.data.local.NotificationItemEntity
 import com.example.data.local.RecurringBillEntity
 import com.example.data.local.SavingsGoalEntity
 import com.example.data.local.SharedGroupAdjustmentEntity
@@ -50,6 +52,19 @@ class HisabRepository(
     val sharedGroupExpenses: Flow<List<SharedGroupExpenseEntity>> = dao.observeAllSharedGroupExpenses()
     val sharedGroupSettlements: Flow<List<SharedGroupSettlementEntity>> = dao.observeAllSharedGroupSettlements()
     val sharedGroupAdjustments: Flow<List<SharedGroupAdjustmentEntity>> = dao.observeAllSharedGroupAdjustments()
+    val notifications: Flow<List<NotificationItemEntity>> = dao.observeNotifications()
+    val unreadNotificationCount: Flow<Int> = dao.observeUnreadNotificationCount()
+    val mutedFriends: Flow<List<FriendMuteEntity>> = dao.observeMutedFriends()
+
+    suspend fun insertNotification(item: NotificationItemEntity): Long = dao.insertNotificationIgnore(item)
+    suspend fun markNotificationRead(id: String) = dao.markNotificationRead(id)
+    suspend fun markAllNotificationsRead() = dao.markAllNotificationsRead()
+    suspend fun deleteNotification(id: String) = dao.deleteNotificationById(id)
+    suspend fun clearAllNotifications() = dao.clearNotifications()
+    suspend fun muteFriend(uid: String, displayName: String) = dao.upsertMutedFriend(
+        FriendMuteEntity(senderUid = uid, displayName = displayName, mutedAtMillis = System.currentTimeMillis())
+    )
+    suspend fun unmuteFriend(uid: String) = dao.deleteMutedFriend(uid)
 
     suspend fun syncMonthlySnapshots(snapshots: List<MonthlyReportSnapshotEntity>) {
         if (snapshots.isEmpty()) return

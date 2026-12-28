@@ -249,3 +249,33 @@ data class SharedGroupAdjustmentEntity(
     val actorName: String = "You",
     val createdAtMillis: Long = System.currentTimeMillis(),
 )
+
+@Entity(
+    tableName = "notification_items",
+    indices = [
+        Index(value = ["createdAtMillis"]),
+        Index(value = ["dedupeKey"], unique = true),
+        Index(value = ["isRead"]),
+    ],
+)
+data class NotificationItemEntity(
+    @PrimaryKey val id: String,
+    val category: String, // DAILY_ENTRY, BILL, DEBT, GOAL, BUDGET, MONTHLY_SUMMARY, FRIEND_REMINDER, SYSTEM
+    val title: String,
+    val body: String,
+    val deepLinkRoute: String = "HOME", // HOME, PLAN_BILLS, PLAN_DEBTS, PLAN_GOALS, PLAN_BUDGETS, INSIGHTS_REPORTS, SPLITTER_GROUPS, SETTINGS_NOTIFICATIONS
+    val deepLinkEntityId: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val isRead: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val dedupeKey: String,
+)
+
+@Entity(tableName = "friend_mutes")
+data class FriendMuteEntity(
+    @PrimaryKey val senderUid: String,
+    val displayName: String = "",
+    val mutedAtMillis: Long = System.currentTimeMillis(),
+)
+

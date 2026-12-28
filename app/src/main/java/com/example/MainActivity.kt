@@ -116,6 +116,19 @@ import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.InsightsScreen
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.DialogProperties
+import com.example.notifications.HisabNotificationChannels
+import com.example.notifications.NotificationConstants
+import com.example.notifications.ReminderScheduler
+import com.example.ui.screens.NotificationCenterScreen
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.ui.screens.JournalScreen
 import com.example.ui.screens.LedgerScreen
 import com.example.ui.screens.MoreHubScreen
@@ -166,6 +179,7 @@ private enum class MoreSubRoute {
     THEMES,
     REWARDS,
     SETTINGS,
+    NOTIFICATIONS,
 }
 
 private enum class RootStage {
@@ -177,14 +191,20 @@ private enum class RootStage {
 }
 
 class MainActivity : FragmentActivity() {
+    private val pendingDeepLinkIntent = MutableStateFlow<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         configureAppCheck(this, intent)
+        if (intent?.hasExtra(NotificationConstants.EXTRA_ROUTE) == true) {
+            pendingDeepLinkIntent.value = intent
+        }
         enableEdgeToEdge()
         setContent {
             val vm: HisabViewModel = viewModel(factory = HisabViewModel.provideFactory(this))
             HisabRoot(
                 vm = vm,
+                deepLinkIntentFlow = pendingDeepLinkIntent,
                 onThemeEdgeToEdge = { useDark ->
                     enableEdgeToEdge(
                         statusBarStyle = if (useDark) {
@@ -202,11 +222,20 @@ class MainActivity : FragmentActivity() {
             )
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.hasExtra(NotificationConstants.EXTRA_ROUTE)) {
+            pendingDeepLinkIntent.value = intent
+        }
+    }
 }
 
 @Composable
 private fun HisabRoot(
     vm: HisabViewModel,
+    deepLinkIntentFlow: MutableStateFlow<Intent?>? = null,
     onThemeEdgeToEdge: (Boolean) -> Unit = {},
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -225,6 +254,74 @@ private fun HisabRoot(
     var quickTxType by remember { mutableStateOf("EXPENSE") }
     var quickVoice by remember { mutableStateOf(false) }
     var quickReceipt by remember { mutableStateOf(false) }
+
+    var hasOsNotifPermission by remember { mutableStateOf(HisabNotificationChannels.hasNotificationPermission(context)) }
+    var showNotifRationale by remember { mutableStateOf(false) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        hasOsNotifPermission = granted || HisabNotificationChannels.hasNotificationPermission(context)
+        if (granted) {
+            vm.rescheduleReminders(enqueueImmediate = true)
+        }
+    }
+    val requestNotificationPermissionWithRationale: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !HisabNotificationChannels.hasNotificationPermission(context)
+        ) {
+            showNotifRationale = true
+        } else if (!HisabNotificationChannels.hasNotificationPermission(context)) {
+            HisabNotificationChannels.openAppNotificationSettings(context)
+        } else {
+            hasOsNotifPermission = true
+        }
+    }
+
+    LaunchedEffect(state.ready, state.prefs.language, state.prefs.notifyDailyEntryEnabled, state.prefs.notifyDailyEntryHour, state.prefs.notifyDailyEntryMinute, state.prefs.notifyDailyEntryFrequency) {
+        if (state.ready) {
+            HisabNotificationChannels.ensureCreated(context, state.prefs.language == AppLanguage.BN)
+            ReminderScheduler.scheduleAll(context, state.prefs)
+            hasOsNotifPermission = HisabNotificationChannels.hasNotificationPermission(context)
+        }
+    }
+
+    val pendingIntent by (deepLinkIntentFlow ?: remember { MutableStateFlow<Intent?>(null) }).collectAsStateWithLifecycle()
+    LaunchedEffect(pendingIntent, state.ready) {
+        val intent = pendingIntent ?: return@LaunchedEffect
+        if (!state.ready) return@LaunchedEffect
+        val route = intent.getStringExtra(NotificationConstants.EXTRA_ROUTE)
+        val notifId = intent.getStringExtra(NotificationConstants.EXTRA_NOTIF_ID)
+        if (!notifId.isNullOrBlank()) {
+            vm.markNotificationRead(notifId)
+        }
+        when (route) {
+            NotificationConstants.ROUTE_PLAN_BUDGETS -> {
+                planInitialTab = 0; currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.PLAN
+            }
+            NotificationConstants.ROUTE_PLAN_BILLS -> {
+                planInitialTab = 1; currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.PLAN
+            }
+            NotificationConstants.ROUTE_PLAN_DEBTS -> {
+                planInitialTab = 2; currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.PLAN
+            }
+            NotificationConstants.ROUTE_PLAN_GOALS -> {
+                planInitialTab = 3; currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.PLAN
+            }
+            NotificationConstants.ROUTE_SPLITTER_GROUPS -> {
+                currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.SPLITTER
+            }
+            NotificationConstants.ROUTE_INSIGHTS_REPORTS -> {
+                currentTab = HisabTab.INSIGHTS; moreSubRoute = MoreSubRoute.NONE
+            }
+            NotificationConstants.ROUTE_SETTINGS_NOTIFICATIONS -> {
+                currentTab = HisabTab.MORE; moreSubRoute = MoreSubRoute.NOTIFICATIONS
+            }
+            NotificationConstants.ROUTE_HOME -> {
+                currentTab = HisabTab.HOME; moreSubRoute = MoreSubRoute.NONE
+            }
+        }
+        deepLinkIntentFlow?.value = null
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -560,6 +657,50 @@ private fun HisabRoot(
                                             onBudgetCycleStartDayChange = vm::setBudgetCycleStartDay,
                                             onZeroBasedChange = vm::setZeroBased,
                                             onNotificationsConfigChange = vm::setNotificationsConfig,
+                                            onFullNotificationsConfigChange = vm::saveFullNotificationPreferences,
+                                            onRequestNotificationPermission = requestNotificationPermissionWithRationale,
+                                            onSendTestNotification = vm::sendTestNotification,
+                                            onOpenNotificationCenter = { moreSubRoute = MoreSubRoute.NOTIFICATIONS },
+                                        )
+                                        MoreSubRoute.NOTIFICATIONS -> NotificationCenterScreen(
+                                            state = state,
+                                            hasOsPermission = hasOsNotifPermission,
+                                            onBack = { moreSubRoute = MoreSubRoute.NONE },
+                                            onOpenNotification = { item ->
+                                                vm.markNotificationRead(item.id)
+                                                when (item.deepLinkRoute) {
+                                                    NotificationConstants.ROUTE_PLAN_BUDGETS -> {
+                                                        planInitialTab = 0; moreSubRoute = MoreSubRoute.PLAN
+                                                    }
+                                                    NotificationConstants.ROUTE_PLAN_BILLS -> {
+                                                        planInitialTab = 1; moreSubRoute = MoreSubRoute.PLAN
+                                                    }
+                                                    NotificationConstants.ROUTE_PLAN_DEBTS -> {
+                                                        planInitialTab = 2; moreSubRoute = MoreSubRoute.PLAN
+                                                    }
+                                                    NotificationConstants.ROUTE_PLAN_GOALS -> {
+                                                        planInitialTab = 3; moreSubRoute = MoreSubRoute.PLAN
+                                                    }
+                                                    NotificationConstants.ROUTE_SPLITTER_GROUPS -> {
+                                                        moreSubRoute = MoreSubRoute.SPLITTER
+                                                    }
+                                                    NotificationConstants.ROUTE_INSIGHTS_REPORTS -> {
+                                                        currentTab = HisabTab.INSIGHTS; moreSubRoute = MoreSubRoute.NONE
+                                                    }
+                                                    else -> {
+                                                        currentTab = HisabTab.HOME; moreSubRoute = MoreSubRoute.NONE
+                                                    }
+                                                }
+                                            },
+                                            onMarkRead = vm::markNotificationRead,
+                                            onMarkAllRead = vm::markAllNotificationsRead,
+                                            onDeleteNotification = vm::deleteNotification,
+                                            onClearAll = vm::clearAllNotifications,
+                                            onMuteSender = vm::muteSender,
+                                            onUnmuteSender = vm::unmuteSender,
+                                            onBlockSender = vm::blockUser,
+                                            onRequestEnablePermission = requestNotificationPermissionWithRationale,
+                                            onOpenOsSettings = { HisabNotificationChannels.openAppNotificationSettings(context) },
                                         )
                                         MoreSubRoute.THEMES -> ThemeStudioScreen(
                                             state = state,
@@ -596,6 +737,9 @@ private fun HisabRoot(
                                             onDeleteGroupExpense = vm::deleteSharedGroupExpense,
                                             onRecordSettlement = vm::recordSharedSettlement,
                                             onAddBalanceAdjustment = vm::addSharedBalanceAdjustment,
+                                            onSendFriendReminder = { targetUid, targetName, ctxType, refId, presetId, body, route ->
+                                                vm.sendFriendReminder(targetUid, targetName, ctxType, refId, presetId, body, route)
+                                            },
                                         )
                                         MoreSubRoute.ACCOUNTS -> AccountsScreen(
                                             state = state,
@@ -620,6 +764,10 @@ private fun HisabRoot(
                                             onAdjustGoal = vm::adjustGoal,
                                             onDeleteGoal = vm::deleteGoal,
                                             onToggleFavorite = vm::toggleFavoriteId,
+                                            onCompanionDisplayed = vm::recordCompanionShown,
+                                            onSendFriendReminder = { targetUid, targetName, ctxType, refId, presetId, body, route ->
+                                                vm.sendFriendReminder(targetUid, targetName, ctxType, refId, presetId, body, route)
+                                            },
                                         )
                                         MoreSubRoute.JOURNAL -> JournalScreen(
                                             state = state,
@@ -678,6 +826,10 @@ private fun HisabRoot(
                                             onOpenMore = {
                                                 currentTab = HisabTab.MORE
                                                 moreSubRoute = MoreSubRoute.NONE
+                                            },
+                                            onOpenNotificationCenter = {
+                                                currentTab = HisabTab.MORE
+                                                moreSubRoute = MoreSubRoute.NOTIFICATIONS
                                             },
                                         )
                                         HisabTab.LEDGER -> LedgerScreen(
@@ -754,6 +906,51 @@ private fun HisabRoot(
                                     delay(240L)
                                     showTxSheet = false
                                 }
+                            }
+                        },
+                    )
+                }
+                if (showNotifRationale) {
+                    val s = state.strings
+                    val extra = LocalHisabExtraColors.current
+                    AlertDialog(
+                        onDismissRequest = { showNotifRationale = false },
+                        properties = DialogProperties(usePlatformDefaultWidth = false),
+                        modifier = Modifier
+                            .fillMaxWidth(0.92f)
+                            .widthIn(max = 480.dp),
+                        containerColor = extra.elevated,
+                        title = {
+                            HisabText(s.notifPermissionTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary)
+                        },
+                        text = {
+                            HisabText(s.notifPermissionBenefitBody, style = MaterialTheme.typography.bodyMedium, color = extra.textSecondary)
+                        },
+                        confirmButton = {
+                            TextButton(
+                                onClick = {
+                                    showNotifRationale = false
+                                    vm.markNotifPermissionRationaleShown()
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        HisabNotificationChannels.openAppNotificationSettings(context)
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notif_rationale_allow_btn"),
+                            ) {
+                                HisabText(s.enableNotificationsAction, color = extra.primary)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    showNotifRationale = false
+                                    vm.markNotifPermissionRationaleShown()
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                HisabText(s.notifPermissionLater, color = extra.textSecondary)
                             }
                         },
                     )

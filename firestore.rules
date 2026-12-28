@@ -238,6 +238,32 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'mood', 'entryDateMillis', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(entryId);
       }
+
+      // Owner-only FCM device registration tokens (never exposed to friends or other users)
+      match /fcmTokens/{tokenId} {
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          isValidId(tokenId) &&
+          incoming().keys().hasAll(['token', 'platform', 'updatedAt']) &&
+          incoming().keys().hasOnly(['token', 'platform', 'updatedAt']) &&
+          incoming().token is string && incoming().token.size() >= 10 && incoming().token.size() <= 4096 &&
+          incoming().platform == 'android' &&
+          isValidTimestamp(incoming().updatedAt);
+        allow delete: if isOwner(userId) && isValidId(tokenId);
+      }
+
+      // Owner-only muted reminder senders
+      match /mutedSenders/{senderUid} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(senderUid) &&
+          incoming().keys().hasAll(['senderUid', 'mutedAt']) &&
+          incoming().keys().hasOnly(['senderUid', 'mutedAt']) &&
+          incoming().senderUid == senderUid &&
+          isValidTimestamp(incoming().mutedAt);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(senderUid);
+      }
     }
 
     // ---------------------------------------------------------
@@ -539,6 +565,48 @@ service cloud.firestore {
           isValidTimestamp(incoming().createdAt);
         allow update, delete: if false;
       }
+    }
+
+    // ---------------------------------------------------------
+    // Explicit friend-to-friend money reminders (zero private finance fields)
+    // ---------------------------------------------------------
+    match /friendReminders/{reminderId} {
+      allow get: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(reminderId) &&
+        incoming().keys().hasAll(['fromUid', 'fromName', 'toUid', 'contextType', 'refEntityId', 'presetId', 'title', 'messageText', 'deepLinkRoute', 'status', 'createdAtMillis', 'createdAt']) &&
+        incoming().keys().hasOnly(['fromUid', 'fromName', 'toUid', 'contextType', 'refEntityId', 'presetId', 'title', 'messageText', 'deepLinkRoute', 'status', 'createdAtMillis', 'createdAt']) &&
+        incoming().fromUid == request.auth.uid &&
+        incoming().toUid is string && incoming().toUid != request.auth.uid &&
+        incoming().fromName is string && incoming().fromName.size() <= 80 &&
+        incoming().contextType in ['DEBT', 'SHARED_GROUP'] &&
+        incoming().refEntityId is string && incoming().refEntityId.size() <= 128 &&
+        incoming().presetId is string && incoming().presetId.size() <= 32 &&
+        incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 100 &&
+        incoming().messageText is string && incoming().messageText.size() >= 1 && incoming().messageText.size() <= 320 &&
+        incoming().deepLinkRoute in ['HOME', 'PLAN_BILLS', 'PLAN_DEBTS', 'PLAN_GOALS', 'PLAN_BUDGETS', 'INSIGHTS_REPORTS', 'SPLITTER_GROUPS', 'SETTINGS_NOTIFICATIONS'] &&
+        incoming().status == 'SENT' &&
+        incoming().createdAtMillis is int && incoming().createdAtMillis > 0 &&
+        !isBlockedEitherWay(incoming().fromUid, incoming().toUid) &&
+        !exists(/databases/$(database)/documents/users/$(incoming().toUid)/mutedSenders/$(request.auth.uid)) &&
+        (
+          areFriends(incoming().fromUid, incoming().toUid) ||
+          (
+            incoming().contextType == 'SHARED_GROUP' &&
+            incoming().refEntityId.size() >= 1 &&
+            exists(/databases/$(database)/documents/sharedGroups/$(incoming().refEntityId)) &&
+            request.auth.uid in get(/databases/$(database)/documents/sharedGroups/$(incoming().refEntityId)).data.memberUids &&
+            incoming().toUid in get(/databases/$(database)/documents/sharedGroups/$(incoming().refEntityId)).data.memberUids
+          )
+        ) &&
+        isValidTimestamp(incoming().createdAt);
+      allow update: if isSignedIn() &&
+        existing().toUid == request.auth.uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        incoming().status in ['READ', 'DISMISSED'] &&
+        isValidTimestamp(incoming().updatedAt);
+      allow delete: if isSignedIn() && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
   }
 }

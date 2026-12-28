@@ -168,6 +168,7 @@ fun HomeDashboardScreen(
     onOpenAccounts: () -> Unit = {},
     onRetrySync: () -> Unit = onOpenSettings,
     onEditTransaction: (TransactionEntity) -> Unit,
+    onOpenNotificationCenter: (() -> Unit)? = null,
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
@@ -394,7 +395,13 @@ fun HomeDashboardScreen(
                         )
                         Box {
                             androidx.compose.material3.IconButton(
-                                onClick = { showNotificationsDialog = true },
+                                onClick = {
+                                    if (onOpenNotificationCenter != null) {
+                                        onOpenNotificationCenter()
+                                    } else {
+                                        showNotificationsDialog = true
+                                    }
+                                },
                                 modifier = Modifier.testTag("notifications_button"),
                             ) {
                                 Icon(
@@ -404,7 +411,26 @@ fun HomeDashboardScreen(
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
-                            if (alerts.isNotEmpty()) {
+                            if (state.unreadNotificationCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(top = 4.dp, end = 4.dp)
+                                        .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
+                                        .clip(CircleShape)
+                                        .background(extra.expense)
+                                        .padding(horizontal = 4.dp)
+                                        .testTag("home_unread_badge"),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val badgeText = if (state.unreadNotificationCount > 99) "99+" else state.unreadNotificationCount.toString()
+                                    HisabText(
+                                        text = if (bnDigits) MoneyMath.toBanglaDigits(badgeText) else badgeText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                    )
+                                }
+                            } else if (alerts.isNotEmpty()) {
                                 val alertScale = if (reduced) {
                                     1f
                                 } else {

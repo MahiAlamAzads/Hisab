@@ -28,8 +28,10 @@ import com.example.i18n.HisabStrings
         SharedGroupExpenseEntity::class,
         SharedGroupSettlementEntity::class,
         SharedGroupAdjustmentEntity::class,
+        NotificationItemEntity::class,
+        FriendMuteEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class HisabDatabase : RoomDatabase() {
@@ -188,6 +190,44 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Upgrades schema v4 to v5 non-destructively:
+         * adds persistent notification_items inbox (with unique dedupeKey) and friend_mutes table.
+         */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS notification_items (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        category TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        deepLinkRoute TEXT NOT NULL DEFAULT 'HOME',
+                        deepLinkEntityId TEXT NOT NULL DEFAULT '',
+                        senderUid TEXT NOT NULL DEFAULT '',
+                        senderName TEXT NOT NULL DEFAULT '',
+                        isRead INTEGER NOT NULL DEFAULT 0,
+                        createdAtMillis INTEGER NOT NULL DEFAULT 0,
+                        dedupeKey TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notification_items_createdAtMillis ON notification_items(createdAtMillis)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_notification_items_dedupeKey ON notification_items(dedupeKey)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_notification_items_isRead ON notification_items(isRead)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS friend_mutes (
+                        senderUid TEXT NOT NULL PRIMARY KEY,
+                        displayName TEXT NOT NULL DEFAULT '',
+                        mutedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): HisabDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -195,7 +235,7 @@ abstract class HisabDatabase : RoomDatabase() {
                     HisabDatabase::class.java,
                     "hisab_offline_ledger.db",
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

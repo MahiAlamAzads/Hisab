@@ -37,14 +37,23 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GroupAdd
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.outlined.PersonSearch
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.DialogProperties
+import com.example.notifications.HisabNotificationChannels
+import com.example.notifications.NotificationConstants
+import java.util.Locale
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1000,19 +1009,85 @@ fun BudgetPreferencesAndAccountsCard(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NotificationsPreferencesCard(
     state: HisabUiState,
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
-    onSaveNotifications: (bills: Boolean, budgets: Boolean, social: Boolean) -> Unit,
+    onSaveNotifications: (bills: Boolean, budgets: Boolean, social: Boolean) -> Unit = { _, _, _ -> },
+    onSaveFullNotifications: (
+        dailyEnabled: Boolean,
+        dailyHour: Int,
+        dailyMinute: Int,
+        dailyFrequency: String,
+        bills: Boolean,
+        debts: Boolean,
+        goals: Boolean,
+        budgets: Boolean,
+        monthlySummary: Boolean,
+        friendReminders: Boolean,
+        social: Boolean,
+        quietEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int,
+    ) -> Unit = { _, _, _, _, bills, _, _, budgets, _, _, social, _, _, _ ->
+        onSaveNotifications(bills, budgets, social)
+    },
+    hasOsPermission: Boolean? = null,
+    onRequestEnablePermission: () -> Unit = {},
+    onSendTestNotification: () -> Unit = {},
+    onOpenNotificationCenter: () -> Unit = {},
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val context = LocalContext.current
+    val prefs = state.prefs
+    val osGranted = hasOsPermission ?: remember(context, state.clockNowMillis) {
+        HisabNotificationChannels.hasNotificationPermission(context)
+    }
+
+    var showTimeDialog by remember { mutableStateOf(false) }
+
+    fun pushUpdate(
+        dailyEnabled: Boolean = prefs.notifyDailyEntryEnabled,
+        dailyHour: Int = prefs.notifyDailyEntryHour,
+        dailyMinute: Int = prefs.notifyDailyEntryMinute,
+        dailyFrequency: String = prefs.notifyDailyEntryFrequency,
+        bills: Boolean = prefs.notifyBillsEnabled,
+        debts: Boolean = prefs.notifyDebtsEnabled,
+        goals: Boolean = prefs.notifyGoalsEnabled,
+        budgets: Boolean = prefs.notifyBudgetAlertsEnabled,
+        monthlySummary: Boolean = prefs.notifyMonthlySummaryEnabled,
+        friendReminders: Boolean = prefs.notifyFriendRemindersEnabled,
+        social: Boolean = prefs.notifySocialMonitoringEnabled,
+        quietEnabled: Boolean = prefs.quietHoursEnabled,
+        quietStartHour: Int = prefs.quietHoursStartHour,
+        quietEndHour: Int = prefs.quietHoursEndHour,
+    ) {
+        onSaveFullNotifications(
+            dailyEnabled,
+            dailyHour,
+            dailyMinute,
+            dailyFrequency,
+            bills,
+            debts,
+            goals,
+            budgets,
+            monthlySummary,
+            friendReminders,
+            social,
+            quietEnabled,
+            quietStartHour,
+            quietEndHour,
+        )
+    }
 
     HisabCard(modifier = Modifier.testTag("settings_section_notifications")) {
         Row(
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1026,41 +1101,224 @@ fun NotificationsPreferencesCard(
             }
         }
         AnimatedVisibility(visible = expanded) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                // Permission status note & shortcut
+                if (!osGranted) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = extra.warning.copy(alpha = 0.12f),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.NotificationsOff, contentDescription = null, tint = extra.warning, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                HisabText(s.notifPermissionDeniedNote, style = MaterialTheme.typography.bodySmall, color = extra.textPrimary)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                HisabSecondaryButton(
+                                    text = s.enableNotificationsAction,
+                                    onClick = onRequestEnablePermission,
+                                    modifier = Modifier.weight(1f).testTag("settings_enable_notif_btn"),
+                                )
+                                HisabSecondaryButton(
+                                    text = s.openSystemSettingsAction,
+                                    icon = Icons.Outlined.Settings,
+                                    onClick = { HisabNotificationChannels.openAppNotificationSettings(context) },
+                                    modifier = Modifier.weight(1f).testTag("settings_open_os_notif_btn"),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Daily Expense-Entry Reminder
+                NotificationSwitchRow(
+                    label = s.notifyDailyEntryLabel,
+                    checked = prefs.notifyDailyEntryEnabled,
+                    onCheckedChange = { pushUpdate(dailyEnabled = it) },
+                    testTag = "toggle_notify_daily",
+                )
+                if (prefs.notifyDailyEntryEnabled) {
+                    val formattedTime = formatHourMinute(prefs.notifyDailyEntryHour, prefs.notifyDailyEntryMinute)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HisabText(s.notifyDailyTimeLabel, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                        TextButton(
+                            onClick = { showTimeDialog = true },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("settings_daily_time_btn"),
+                        ) {
+                            Icon(Icons.Outlined.Schedule, contentDescription = null, tint = extra.primary, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            HisabText(formattedTime, style = MaterialTheme.typography.labelLarge, color = extra.primary)
+                        }
+                    }
+                    HisabText(s.notifyDailyFrequencyLabel, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        listOf(
+                            NotificationConstants.FREQ_DAILY to s.freqDaily,
+                            NotificationConstants.FREQ_WEEKDAYS to s.freqWeekdays,
+                            NotificationConstants.FREQ_WEEKLY to s.freqWeekly,
+                        ).forEach { (freqKey, label) ->
+                            FilterChip(
+                                selected = prefs.notifyDailyEntryFrequency == freqKey,
+                                onClick = { pushUpdate(dailyFrequency = freqKey) },
+                                label = { HisabText(label, style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = extra.border.copy(alpha = 0.45f))
+
+                NotificationSwitchRow(s.notificationsBillsLabel, prefs.notifyBillsEnabled, { pushUpdate(bills = it) }, "toggle_notify_bills")
+                NotificationSwitchRow(s.notifyDebtsLabel, prefs.notifyDebtsEnabled, { pushUpdate(debts = it) }, "toggle_notify_debts")
+                NotificationSwitchRow(s.notifyGoalsLabel, prefs.notifyGoalsEnabled, { pushUpdate(goals = it) }, "toggle_notify_goals")
+                NotificationSwitchRow(s.notificationsBudgetsLabel, prefs.notifyBudgetAlertsEnabled, { pushUpdate(budgets = it) }, "toggle_notify_budgets")
+                NotificationSwitchRow(s.notifyMonthlySummaryLabel, prefs.notifyMonthlySummaryEnabled, { pushUpdate(monthlySummary = it) }, "toggle_notify_monthly")
+                NotificationSwitchRow(s.notifyFriendRemindersLabel, prefs.notifyFriendRemindersEnabled, { pushUpdate(friendReminders = it) }, "toggle_notify_friends")
+                NotificationSwitchRow(s.notificationsSocialLabel, prefs.notifySocialMonitoringEnabled, { pushUpdate(social = it) }, "toggle_notify_social")
+
+                HorizontalDivider(color = extra.border.copy(alpha = 0.45f))
+
+                // Quiet Hours (Do Not Disturb)
                 Row(
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    HisabText(s.notificationsBillsLabel, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary, modifier = Modifier.weight(1f))
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        HisabText(s.quietHoursTitle, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                        HisabText(s.quietHoursSubtitle, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    }
                     HisabToggleSwitch(
-                        checked = state.prefs.notifyBillsEnabled,
-                        onCheckedChange = { onSaveNotifications(it, state.prefs.notifyBudgetAlertsEnabled, state.prefs.notifySocialMonitoringEnabled) },
+                        checked = prefs.quietHoursEnabled,
+                        onCheckedChange = { pushUpdate(quietEnabled = it) },
+                        modifier = Modifier.testTag("toggle_quiet_hours"),
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HisabText(s.notificationsBudgetsLabel, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary, modifier = Modifier.weight(1f))
-                    HisabToggleSwitch(
-                        checked = state.prefs.notifyBudgetAlertsEnabled,
-                        onCheckedChange = { onSaveNotifications(state.prefs.notifyBillsEnabled, it, state.prefs.notifySocialMonitoringEnabled) },
+                if (prefs.quietHoursEnabled) {
+                    HisabText(s.quietHoursStartLabel, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(21, 22, 23, 0).forEach { h ->
+                            FilterChip(
+                                selected = prefs.quietHoursStartHour == h,
+                                onClick = { pushUpdate(quietStartHour = h) },
+                                label = { HisabText(formatHourMinute(h, 0), style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+                    HisabText(s.quietHoursEndLabel, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(6, 7, 8, 9).forEach { h ->
+                            FilterChip(
+                                selected = prefs.quietHoursEndHour == h,
+                                onClick = { pushUpdate(quietEndHour = h) },
+                                label = { HisabText(formatHourMinute(h, 0), style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HisabSecondaryButton(
+                        text = s.sendTestNotificationAction,
+                        icon = Icons.Outlined.NotificationsActive,
+                        onClick = onSendTestNotification,
+                        modifier = Modifier.weight(1f).testTag("settings_send_test_notif_btn"),
+                    )
+                    HisabSecondaryButton(
+                        text = s.notificationCenterTitle,
+                        onClick = onOpenNotificationCenter,
+                        modifier = Modifier.weight(1f).testTag("settings_open_notif_center_btn"),
                     )
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HisabText(s.notificationsSocialLabel, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary, modifier = Modifier.weight(1f))
-                    HisabToggleSwitch(
-                        checked = state.prefs.notifySocialMonitoringEnabled,
-                        onCheckedChange = { onSaveNotifications(state.prefs.notifyBillsEnabled, state.prefs.notifyBudgetAlertsEnabled, it) },
-                    )
-                }
+                HisabText(
+                    text = s.notifBestEffortNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extra.textSecondary,
+                )
             }
         }
     }
+
+    if (showTimeDialog) {
+        val presetTimes = listOf(8 to 0, 12 to 30, 18 to 0, 20 to 0, 20 to 30, 21 to 0, 21 to 30, 22 to 0)
+        AlertDialog(
+            onDismissRequest = { showTimeDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .widthIn(max = 480.dp),
+            containerColor = extra.elevated,
+            title = { HisabText(s.notifTimePickerTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary) },
+            text = {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    presetTimes.forEach { (h, m) ->
+                        FilterChip(
+                            selected = prefs.notifyDailyEntryHour == h && prefs.notifyDailyEntryMinute == m,
+                            onClick = {
+                                pushUpdate(dailyHour = h, dailyMinute = m)
+                                showTimeDialog = false
+                            },
+                            label = { HisabText(formatHourMinute(h, m), style = MaterialTheme.typography.labelMedium) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTimeDialog = false }, modifier = Modifier.defaultMinSize(minHeight = 48.dp)) {
+                    HisabText(s.close, color = extra.primary)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun NotificationSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String,
+) {
+    val extra = LocalHisabExtraColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HisabText(label, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary, modifier = Modifier.weight(1f).padding(end = 8.dp))
+        HisabToggleSwitch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag),
+        )
+    }
+}
+
+private fun formatHourMinute(hour: Int, minute: Int): String {
+    val amPm = if (hour >= 12) "PM" else "AM"
+    val h12 = when {
+        hour == 0 -> 12
+        hour > 12 -> hour - 12
+        else -> hour
+    }
+    return String.format(Locale.US, "%d:%02d %s", h12, minute, amPm)
 }

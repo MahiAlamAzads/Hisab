@@ -55,7 +55,23 @@ import com.example.data.remote.PublicProfileDoc
 import com.example.data.remote.SharedGroupsRemoteRepository
 import com.example.data.remote.SharedScopeSnapshot
 import com.example.data.remote.SocialRepository
+import com.example.companion.CompanionEngine
+import com.example.data.local.FriendMuteEntity
+import com.example.data.local.NotificationItemEntity
+import com.example.data.remote.FriendReminderError
+import com.example.data.remote.FriendReminderRepository
+import com.example.data.remote.FriendReminderRules
 import com.example.data.remote.SocialUiSnapshot
+import com.example.notifications.HisabNotificationChannels
+import com.example.notifications.HisabNotifier
+import com.example.notifications.NotificationConstants
+import com.example.notifications.ReminderScheduler
+import com.google.firebase.messaging.FirebaseMessaging
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.tasks.await
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.example.i18n.AppLanguage
 import com.example.i18n.HisabStrings
 import com.example.i18n.stringsFor
@@ -134,6 +150,9 @@ data class HisabUiState(
     val sharedGroupExpenses: List<SharedGroupExpenseEntity> = emptyList(),
     val sharedGroupSettlements: List<SharedGroupSettlementEntity> = emptyList(),
     val sharedGroupAdjustments: List<SharedGroupAdjustmentEntity> = emptyList(),
+    val notifications: List<NotificationItemEntity> = emptyList(),
+    val unreadNotificationCount: Int = 0,
+    val mutedFriends: List<FriendMuteEntity> = emptyList(),
     val ready: Boolean = false,
 ) {
     val profileConfig: ExperienceProfileConfig
@@ -205,6 +224,8 @@ class HisabViewModel(
     private val cloudSync: FirestoreSyncRepository,
     private val rewardedAdController: RewardedAdController? = null,
     private val socialRepo: SocialRepository? = null,
+    private val friendReminderRepo: FriendReminderRepository? = null,
+    private val appContext: Context? = null,
 ) : ViewModel() {
 
     private val metaState = MutableStateFlow(MetaState(user = HisabAuthManager.currentUser))
@@ -292,10 +313,25 @@ class HisabViewModel(
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
+    private data class NotificationBundle(
+        val items: List<NotificationItemEntity> = emptyList(),
+        val unreadCount: Int = 0,
+        val muted: List<FriendMuteEntity> = emptyList(),
+    )
+
+    private val notificationFlow = combine(
+        repository.notifications,
+        repository.unreadNotificationCount,
+        repository.mutedFriends,
+    ) { items, unread, muted ->
+        NotificationBundle(items, unread, muted)
+    }
+
     val uiState: StateFlow<HisabUiState> = combine(
         projectionFlow,
         metaState,
-    ) { proj, meta ->
+        notificationFlow,
+    ) { proj, meta, notif ->
         val lockRequired = proj.base.prefs.hasPinLock || proj.base.prefs.biometricLockEnabled
         val pinOk = !lockRequired || meta.pinUnlocked
         HisabUiState(
@@ -348,6 +384,9 @@ class HisabViewModel(
             sharedGroupExpenses = proj.plan.sharedExpenses,
             sharedGroupSettlements = proj.plan.sharedSettlements,
             sharedGroupAdjustments = proj.plan.sharedAdjustments,
+            notifications = notif.items,
+            unreadNotificationCount = notif.unreadCount,
+            mutedFriends = notif.muted,
             ready = true,
         )
     }.distinctUntilChanged()
@@ -644,6 +683,8 @@ class HisabViewModel(
                 prefsRepo.setGuestMode(false)
                 ensureHisabIdClaimed()
                 refreshSocialState()
+                syncFcmTokenIfSignedIn()
+                syncIncomingFriendReminders()
             }
         } else {
             metaState.value = metaState.value.copy(
@@ -944,7 +985,254 @@ class HisabViewModel(
     fun setNotificationsConfig(bills: Boolean, budgets: Boolean, social: Boolean) {
         viewModelScope.launch {
             prefsRepo.setNotificationsConfig(bills, budgets, social)
+            rescheduleReminders()
             metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.notificationsConfigSaved)
+        }
+    }
+
+    fun saveFullNotificationPreferences(
+        dailyEnabled: Boolean,
+        dailyHour: Int,
+        dailyMinute: Int,
+        dailyFrequency: String,
+        bills: Boolean,
+        debts: Boolean,
+        goals: Boolean,
+        budgets: Boolean,
+        monthlySummary: Boolean,
+        friendReminders: Boolean,
+        social: Boolean,
+        quietEnabled: Boolean,
+        quietStartHour: Int,
+        quietEndHour: Int,
+    ) {
+        viewModelScope.launch {
+            prefsRepo.setFullNotificationPreferences(
+                dailyEnabled = dailyEnabled,
+                dailyHour = dailyHour,
+                dailyMinute = dailyMinute,
+                dailyFrequency = dailyFrequency,
+                bills = bills,
+                debts = debts,
+                goals = goals,
+                budgets = budgets,
+                monthlySummary = monthlySummary,
+                friendReminders = friendReminders,
+                social = social,
+                quietEnabled = quietEnabled,
+                quietStartHour = quietStartHour,
+                quietEndHour = quietEndHour,
+            )
+            val updated = prefsRepo.preferences.first()
+            appContext?.let { ctx ->
+                HisabNotificationChannels.ensureCreated(ctx, updated.language == AppLanguage.BN)
+                ReminderScheduler.scheduleAll(ctx, updated)
+            }
+            metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.notificationsConfigSaved)
+        }
+    }
+
+    fun markNotifPermissionRationaleShown() {
+        viewModelScope.launch { prefsRepo.markNotifPermissionRationaleShown() }
+    }
+
+    fun rescheduleReminders(enqueueImmediate: Boolean = false) {
+        val ctx = appContext ?: return
+        viewModelScope.launch {
+            val prefs = prefsRepo.preferences.first()
+            HisabNotificationChannels.ensureCreated(ctx, prefs.language == AppLanguage.BN)
+            ReminderScheduler.scheduleAll(ctx, prefs)
+            if (enqueueImmediate) {
+                ReminderScheduler.enqueueImmediateCheck(ctx, includeDailyEntry = false)
+            }
+        }
+    }
+
+    fun sendTestNotification() {
+        val ctx = appContext ?: return
+        viewModelScope.launch {
+            val st = uiState.value
+            val prefs = prefsRepo.preferences.first()
+            val posted = HisabNotifier.sendTestNotification(ctx, prefs)
+            metaState.value = metaState.value.copy(
+                statusBanner = if (posted) st.strings.testNotificationSentMsg else st.strings.testNotificationDeniedMsg
+            )
+        }
+    }
+
+    fun markNotificationRead(id: String) {
+        viewModelScope.launch { repository.markNotificationRead(id) }
+    }
+
+    fun markAllNotificationsRead() {
+        viewModelScope.launch { repository.markAllNotificationsRead() }
+    }
+
+    fun deleteNotification(id: String) {
+        viewModelScope.launch { repository.deleteNotification(id) }
+    }
+
+    fun clearAllNotifications() {
+        viewModelScope.launch { repository.clearAllNotifications() }
+    }
+
+    fun muteSender(senderUid: String, displayName: String) {
+        if (senderUid.isBlank()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            repository.muteFriend(senderUid, displayName)
+            val myUid = metaState.value.user?.uid
+            if (!myUid.isNullOrBlank()) {
+                friendReminderRepo?.setSenderMutedOnCloud(myUid, senderUid, true)
+            }
+            metaState.value = metaState.value.copy(statusBanner = st.strings.senderMutedMsg)
+        }
+    }
+
+    fun unmuteSender(senderUid: String) {
+        if (senderUid.isBlank()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            repository.unmuteFriend(senderUid)
+            val myUid = metaState.value.user?.uid
+            if (!myUid.isNullOrBlank()) {
+                friendReminderRepo?.setSenderMutedOnCloud(myUid, senderUid, false)
+            }
+            metaState.value = metaState.value.copy(statusBanner = st.strings.senderUnmutedMsg)
+        }
+    }
+
+    fun recordCompanionShown(messageId: String, topicName: String) {
+        if (messageId.isBlank() || topicName.isBlank()) return
+        viewModelScope.launch {
+            val map = CompanionEngine.parseHistory(uiState.value.prefs.companionHistoryJson).toMutableMap()
+            map[topicName] = CompanionEngine.HistoryEntry(messageId, System.currentTimeMillis())
+            prefsRepo.saveCompanionHistoryJson(CompanionEngine.serializeHistory(map))
+        }
+    }
+
+    fun syncFcmTokenIfSignedIn() {
+        val uid = metaState.value.user?.uid ?: return
+        val repo = friendReminderRepo ?: return
+        viewModelScope.launch {
+            runCatching {
+                val token = FirebaseMessaging.getInstance().token.await()
+                if (!token.isNullOrBlank()) {
+                    repo.registerFcmToken(uid, token)
+                }
+            }
+        }
+    }
+
+    fun syncIncomingFriendReminders() {
+        val uid = metaState.value.user?.uid ?: return
+        val repo = friendReminderRepo ?: return
+        viewModelScope.launch {
+            val mutedSet = uiState.value.mutedFriends.map { it.senderUid }.toSet()
+            val blockedSet = uiState.value.socialState.blockedUsers.map { it.blockedUid }.toSet()
+            val docs = repo.fetchIncomingReminders(uid).getOrNull() ?: return@launch
+            for (doc in docs) {
+                if (doc.fromUid in mutedSet || doc.fromUid in blockedSet) continue
+                val entity = NotificationItemEntity(
+                    id = "nf_${doc.id}",
+                    category = NotificationConstants.CAT_FRIEND_REMINDER,
+                    title = doc.title.ifBlank { doc.fromName },
+                    body = doc.messageText,
+                    deepLinkRoute = doc.deepLinkRoute.ifBlank { NotificationConstants.ROUTE_SPLITTER_GROUPS },
+                    deepLinkEntityId = doc.refEntityId,
+                    senderUid = doc.fromUid,
+                    senderName = doc.fromName,
+                    isRead = doc.status != "SENT",
+                    dedupeKey = "frem_${doc.id}",
+                    createdAtMillis = doc.createdAtMillis.takeIf { it > 0L } ?: System.currentTimeMillis(),
+                )
+                repository.insertNotification(entity)
+            }
+        }
+    }
+
+    fun sendFriendReminder(
+        targetUid: String?,
+        targetName: String,
+        contextType: String,
+        refEntityId: String,
+        presetId: String,
+        messageText: String,
+        deepLinkRoute: String,
+        onComplete: (Boolean, String) -> Unit = { _, _ -> },
+    ) {
+        viewModelScope.launch {
+            val st = uiState.value
+            val s = st.strings
+            val myUid = metaState.value.user?.uid
+            val now = System.currentTimeMillis()
+            val dayKey = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+            val cooldownKey = "$targetUid:$contextType:$refEntityId"
+            val existingCooldowns = FriendReminderRules.parseCooldowns(prefsRepo.friendReminderCooldownsJson.first())
+            val isMutedByMe = targetUid != null && st.mutedFriends.any { it.senderUid == targetUid }
+            val isBlocked = targetUid != null && st.socialState.blockedUsers.any { it.blockedUid == targetUid }
+            val validation = FriendReminderRules.validateSend(
+                senderUid = myUid,
+                targetUid = targetUid,
+                messageText = messageText,
+                blockedEitherWay = isBlocked,
+                isMutedByMe = isMutedByMe,
+                cooldownKey = cooldownKey,
+                cooldowns = existingCooldowns,
+                dayKey = dayKey,
+                savedDayKey = st.prefs.friendReminderDayKey,
+                savedDailyCount = st.prefs.friendReminderDailyCount,
+                nowMillis = now,
+            )
+            if (validation != FriendReminderError.NONE) {
+                val msg = when (validation) {
+                    FriendReminderError.NOT_SIGNED_IN -> s.reminderSignInRequired
+                    FriendReminderError.NO_TARGET_UID -> s.reminderLinkAccountHint
+                    FriendReminderError.COOLDOWN_ACTIVE -> s.reminderCooldownError
+                    FriendReminderError.DAILY_LIMIT_REACHED -> s.reminderDailyLimitError
+                    FriendReminderError.BLOCKED, FriendReminderError.SELF_TARGET, FriendReminderError.MUTED -> s.reminderBlockedError
+                    FriendReminderError.EMPTY_MESSAGE -> s.invalidAmount
+                    FriendReminderError.NONE -> ""
+                }
+                metaState.value = metaState.value.copy(statusBanner = msg)
+                onComplete(false, msg)
+                return@launch
+            }
+            val repo = friendReminderRepo
+            if (repo == null) {
+                val msg = s.failedRetryLabel
+                onComplete(false, msg)
+                return@launch
+            }
+            val title = if (st.prefs.language == AppLanguage.BN) {
+                "${st.effectiveDisplayName} একটি ভদ্র রিমাইন্ডার পাঠিয়েছেন"
+            } else {
+                "Friendly reminder from ${st.effectiveDisplayName}"
+            }
+            repo.sendFriendReminder(
+                fromName = st.effectiveDisplayName,
+                toUid = targetUid!!,
+                contextType = contextType,
+                refEntityId = refEntityId,
+                presetId = presetId,
+                title = title,
+                messageText = messageText,
+                deepLinkRoute = deepLinkRoute,
+            ).onSuccess {
+                val newCooldowns = existingCooldowns.toMutableMap().apply { put(cooldownKey, now) }
+                val newCount = if (st.prefs.friendReminderDayKey == dayKey) st.prefs.friendReminderDailyCount + 1 else 1
+                prefsRepo.recordFriendReminderSent(
+                    dayKey = dayKey,
+                    countForDay = newCount,
+                    cooldownsJson = FriendReminderRules.serializeCooldowns(newCooldowns),
+                )
+                metaState.value = metaState.value.copy(statusBanner = s.reminderSentSuccess)
+                onComplete(true, s.reminderSentSuccess)
+            }.onFailure {
+                val msg = s.reminderBlockedError
+                metaState.value = metaState.value.copy(statusBanner = msg)
+                onComplete(false, msg)
+            }
         }
     }
 
@@ -1559,7 +1847,8 @@ class HisabViewModel(
                 val prefs = PreferencesRepository(appCtx)
                 val adManager = AdMobRewardedAdManager(appCtx)
                 val social = SocialRepository(appCtx)
-                return HisabViewModel(repo, prefs, cloud, adManager, social) as T
+                val friendReminders = FriendReminderRepository(appCtx)
+                return HisabViewModel(repo, prefs, cloud, adManager, social, friendReminders, appCtx) as T
             }
         }
     }
