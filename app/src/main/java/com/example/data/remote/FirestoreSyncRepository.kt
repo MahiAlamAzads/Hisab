@@ -108,6 +108,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
         val unlockedThemeIds: Set<String> = emptySet(),
         val selectedFontId: String? = null,
         val unlockedFontIds: Set<String> = emptySet(),
+        val experienceProfile: String? = null,
+        val experienceProfileUpdatedAt: Long = 0L,
     )
 
     suspend fun syncProfile(prefs: UserPreferences, displayName: String?): Result<Unit> {
@@ -129,6 +131,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
                     "selectedFontId" to prefs.selectedFontId.key,
                     "unlockedThemeIds" to themeList,
                     "unlockedFontIds" to fontList,
+                    "experienceProfile" to prefs.experienceProfile.key,
+                    "experienceProfileUpdatedAt" to prefs.experienceProfileUpdatedAt.coerceAtLeast(0L),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
                 ref.update(updateMap).await()
@@ -143,6 +147,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
                     "selectedFontId" to prefs.selectedFontId.key,
                     "unlockedThemeIds" to themeList,
                     "unlockedFontIds" to fontList,
+                    "experienceProfile" to prefs.experienceProfile.key,
+                    "experienceProfileUpdatedAt" to prefs.experienceProfileUpdatedAt.coerceAtLeast(0L),
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
@@ -175,6 +181,8 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
                     unlockedThemeIds = themes,
                     selectedFontId = snap.getString("selectedFontId"),
                     unlockedFontIds = fonts,
+                    experienceProfile = snap.getString("experienceProfile"),
+                    experienceProfileUpdatedAt = snap.getLong("experienceProfileUpdatedAt") ?: 0L,
                 )
             )
         } catch (e: CancellationException) {

@@ -3,9 +3,11 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.ExperienceProfile
 import com.example.i18n.AppLanguage
 import com.example.monetization.RewardHistoryCodec
 import com.example.monetization.RewardHistoryEntry
@@ -47,6 +49,8 @@ data class UserPreferences(
     val lastUsedAccountId: String? = null,
     val lastUsedCategoryId: String? = null,
     val favoriteIds: Set<String> = emptySet(),
+    val experienceProfile: ExperienceProfile = ExperienceProfile.PERSONAL,
+    val experienceProfileUpdatedAt: Long = 0L,
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
     fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
@@ -77,6 +81,8 @@ class PreferencesRepository(private val context: Context) {
         val LAST_ACCOUNT = stringPreferencesKey("last_account_id")
         val LAST_CATEGORY = stringPreferencesKey("last_category_id")
         val FAVORITE_IDS = stringSetPreferencesKey("favorite_ids")
+        val EXPERIENCE_PROFILE = stringPreferencesKey("experience_profile")
+        val EXPERIENCE_PROFILE_UPDATED_AT = longPreferencesKey("experience_profile_updated_at")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
@@ -120,6 +126,8 @@ class PreferencesRepository(private val context: Context) {
             lastUsedAccountId = prefs[Keys.LAST_ACCOUNT],
             lastUsedCategoryId = prefs[Keys.LAST_CATEGORY],
             favoriteIds = prefs[Keys.FAVORITE_IDS] ?: emptySet(),
+            experienceProfile = ExperienceProfile.fromKey(prefs[Keys.EXPERIENCE_PROFILE]),
+            experienceProfileUpdatedAt = prefs[Keys.EXPERIENCE_PROFILE_UPDATED_AT] ?: 0L,
         )
     }
 
@@ -293,10 +301,49 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun completeOnboarding(guestMode: Boolean) {
+    suspend fun setExperienceProfile(
+        profile: ExperienceProfile,
+        updatedAtMillis: Long = System.currentTimeMillis(),
+    ) {
+        context.hisabPrefsStore.edit {
+            it[Keys.EXPERIENCE_PROFILE] = profile.key
+            it[Keys.EXPERIENCE_PROFILE_UPDATED_AT] = updatedAtMillis
+        }
+    }
+
+    /**
+     * Resolves cloud/local experience profile conflicts safely using last-write-wins timestamp.
+     * Never modifies any financial records, accounts, budgets, goals, or local unlocks.
+     */
+    suspend fun mergeCloudExperienceProfile(
+        remoteProfileKey: String?,
+        remoteUpdatedAtMillis: Long,
+    ): Boolean {
+        if (remoteProfileKey.isNullOrBlank()) return false
+        val valid = ExperienceProfile.entries.firstOrNull { it.key.equals(remoteProfileKey, ignoreCase = true) }
+            ?: return false
+        var merged = false
+        context.hisabPrefsStore.edit { prefs ->
+            val localTs = prefs[Keys.EXPERIENCE_PROFILE_UPDATED_AT] ?: 0L
+            if (localTs == 0L || remoteUpdatedAtMillis > localTs) {
+                prefs[Keys.EXPERIENCE_PROFILE] = valid.key
+                prefs[Keys.EXPERIENCE_PROFILE_UPDATED_AT] = remoteUpdatedAtMillis.coerceAtLeast(1L)
+                merged = true
+            }
+        }
+        return merged
+    }
+
+    suspend fun completeOnboarding(
+        guestMode: Boolean,
+        profile: ExperienceProfile = ExperienceProfile.PERSONAL,
+        timestampMillis: Long = System.currentTimeMillis(),
+    ) {
         context.hisabPrefsStore.edit {
             it[Keys.ONBOARDING_DONE] = true
             it[Keys.GUEST_MODE] = guestMode
+            it[Keys.EXPERIENCE_PROFILE] = profile.key
+            it[Keys.EXPERIENCE_PROFILE_UPDATED_AT] = timestampMillis
         }
     }
 

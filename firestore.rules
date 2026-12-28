@@ -41,6 +41,8 @@ service cloud.firestore {
         (!('selectedFontId' in data) || (data.selectedFontId is string && data.selectedFontId in ['default', 'inter_clean', 'modern_bengali', 'fintech_geometric', 'editorial_minimal', 'tillana_journal', 'architects_note', 'short_stack', 'kavivanar_script', 'pompiere_display', 'hand_brush', 'redressed_classic'])) &&
         (!('unlockedThemeIds' in data) || (data.unlockedThemeIds is list && data.unlockedThemeIds.size() <= 20)) &&
         (!('unlockedFontIds' in data) || (data.unlockedFontIds is list && data.unlockedFontIds.size() <= 20)) &&
+        (!('experienceProfile' in data) || (data.experienceProfile is string && data.experienceProfile in ['student', 'professional', 'personal'])) &&
+        (!('experienceProfileUpdatedAt' in data) || (data.experienceProfileUpdatedAt is int && data.experienceProfileUpdatedAt >= 0)) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -105,14 +107,14 @@ service cloud.firestore {
       allow create: if isOwner(userId) &&
         isValidId(userId) &&
         incoming().keys().hasAll(['userId', 'languageCode', 'defaultCurrency', 'themeMode', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['userId', 'displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'experienceProfile', 'experienceProfileUpdatedAt', 'createdAt', 'updatedAt']) &&
         isValidUserProfile(incoming(), userId);
       allow update: if isOwner(userId) &&
         isValidId(userId) &&
         isValidUserProfile(incoming(), userId) &&
         incoming().userId == existing().userId &&
         incoming().createdAt == existing().createdAt &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'updatedAt']);
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'languageCode', 'defaultCurrency', 'themeMode', 'appliedThemeId', 'selectedFontId', 'unlockedThemeIds', 'unlockedFontIds', 'experienceProfile', 'experienceProfileUpdatedAt', 'updatedAt']);
       allow delete: if isOwner(userId) && isValidId(userId);
 
       match /accounts/{accountId} {

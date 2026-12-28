@@ -247,7 +247,7 @@ fun AccountsScreen(
                                             color = extra.textPrimary,
                                         )
                                         HisabText(
-                                            text = acc.accountType.replace("_", " "),
+                                            text = s.formatAccountType(acc.accountType),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = extra.textSecondary,
                                         )

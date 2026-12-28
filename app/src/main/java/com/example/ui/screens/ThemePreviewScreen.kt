@@ -230,7 +230,7 @@ fun ThemePreviewScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
                                                 HisabText(
-                                                    text = if (isBangla) "মোট ব্যালেন্স (নমুনা)" else "Total Balance (Sample)",
+                                                    text = strings.previewTotalBalanceSample,
                                                     style = MaterialTheme.typography.labelMedium,
                                                     color = Color.White.copy(alpha = 0.80f),
                                                 )
@@ -270,7 +270,7 @@ fun ThemePreviewScreen(
                                             modifier = Modifier.weight(1f),
                                         )
                                         HisabSecondaryButton(
-                                            text = strings.transfer,
+                                            text = strings.transferShort,
                                             onClick = {},
                                             modifier = Modifier.weight(1f),
                                         )
@@ -279,21 +279,21 @@ fun ThemePreviewScreen(
                                 item {
                                     HisabCard {
                                         HisabText(
-                                            text = if (isBangla) "নমুনা লেনদেন" else "Sample Activity",
+                                            text = strings.previewSampleActivity,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = extra.textPrimary,
                                         )
                                         Spacer(Modifier.height(10.dp))
                                         PreviewTxRow(
-                                            title = if (isBangla) "বাজার ও মুদি" else "Groceries",
-                                            subtitle = if (isBangla) "বিকাশ · আজ" else "bKash · Today",
+                                            title = strings.previewGroceriesTitle,
+                                            subtitle = strings.previewGroceriesSub,
                                             amount = if (isBangla) "−৳ ১,২৫০" else "−৳ 1,250",
                                             color = extra.expense,
                                         )
                                         HorizontalDivider(color = extra.border, modifier = Modifier.padding(vertical = 8.dp))
                                         PreviewTxRow(
-                                            title = if (isBangla) "বেতন জমা" else "Monthly Salary",
-                                            subtitle = if (isBangla) "ব্যাংক · ১ তারিখ" else "Bank · 1st",
+                                            title = strings.previewSalaryTitle,
+                                            subtitle = strings.previewSalarySub,
                                             amount = if (isBangla) "+৳ ৪৫,০০০" else "+৳ 45,000",
                                             color = extra.income,
                                         )
@@ -304,22 +304,22 @@ fun ThemePreviewScreen(
                                 item {
                                     HisabCard {
                                         PreviewTxRow(
-                                            title = if (isBangla) "দুপুরের খাবার" else "Lunch Cafe",
-                                            subtitle = if (isBangla) "নগদ · আজ" else "Cash · Today",
+                                            title = strings.previewLunchTitle,
+                                            subtitle = strings.previewLunchSub,
                                             amount = if (isBangla) "−৳ ৩৪০" else "−৳ 340",
                                             color = extra.expense,
                                         )
                                         HorizontalDivider(color = extra.border, modifier = Modifier.padding(vertical = 10.dp))
                                         PreviewTxRow(
-                                            title = if (isBangla) "ওয়ালেট ট্রান্সফার" else "Wallet Transfer",
-                                            subtitle = if (isBangla) "ব্যাংক → নগদ" else "Bank → Nagad",
+                                            title = strings.previewTransferTitle,
+                                            subtitle = strings.previewTransferSub,
                                             amount = if (isBangla) "৳ ৫,০০০" else "৳ 5,000",
                                             color = extra.transfer,
                                         )
                                         HorizontalDivider(color = extra.border, modifier = Modifier.padding(vertical = 10.dp))
                                         PreviewTxRow(
-                                            title = if (isBangla) "ফ্রিল্যান্স পেমেন্ট" else "Freelance Invoice",
-                                            subtitle = if (isBangla) "ব্যাংক · গতকাল" else "Bank · Yesterday",
+                                            title = strings.previewFreelanceTitle,
+                                            subtitle = strings.previewFreelanceSub,
                                             amount = if (isBangla) "+৳ ১২,০০০" else "+৳ 12,000",
                                             color = extra.income,
                                         )
@@ -330,7 +330,7 @@ fun ThemePreviewScreen(
                                 item {
                                     HisabCard {
                                         HisabText(
-                                            text = if (isBangla) "নতুন লেনদেন (নমুনা)" else "Quick Entry (Sample)",
+                                            text = strings.previewQuickEntrySample,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = extra.textPrimary,
                                         )
@@ -352,7 +352,7 @@ fun ThemePreviewScreen(
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             PreviewPill(strings.expense, extra.expenseSoft, extra.expense)
                                             PreviewPill(strings.income, extra.incomeSoft, extra.income)
-                                            PreviewPill(strings.transfer, extra.transferSoft, extra.transfer)
+                                            PreviewPill(strings.transferShort, extra.transferSoft, extra.transfer)
                                         }
                                         Spacer(Modifier.height(14.dp))
                                         HisabPrimaryButton(
@@ -368,7 +368,7 @@ fun ThemePreviewScreen(
                                     val palette = themeSpec.chartPaletteFor(localDark)
                                     HisabCard {
                                         HisabText(
-                                            text = if (isBangla) "নমুনা চার্ট প্যালেট" else "Sample Chart Palette",
+                                            text = strings.previewChartPalette,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = extra.textPrimary,
                                         )
@@ -404,7 +404,7 @@ fun ThemePreviewScreen(
                                 item {
                                     HisabCard {
                                         HisabText(
-                                            text = if (isBangla) "সিগনেচার ডিটেইল" else "Theme Signature",
+                                            text = strings.previewThemeSignature,
                                             style = MaterialTheme.typography.titleMedium,
                                             color = extra.textPrimary,
                                         )

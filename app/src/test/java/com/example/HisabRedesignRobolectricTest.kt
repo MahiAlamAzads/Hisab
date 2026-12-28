@@ -786,6 +786,8 @@ class HisabRedesignRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("onboarding_next_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding_profile_continue_button").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("continue_guest_button").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(true, finishedGuest)

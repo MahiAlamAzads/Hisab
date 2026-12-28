@@ -229,11 +229,11 @@ fun HisabHeroGlassCard(
     }
     val glowPrimary = extra.secondary.copy(alpha = 0.28f)
     val glowAccent = extra.accent.copy(alpha = 0.18f)
-    val glowPhase = if (reduced) {
+    val heroInf = if (reduced) null else rememberInfiniteTransition(label = "hero_ambient_glow")
+    val glowPhase = if (heroInf == null) {
         0.5f
     } else {
-        val inf = rememberInfiniteTransition(label = "hero_ambient_glow")
-        val phase by inf.animateFloat(
+        val phase by heroInf.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -243,6 +243,20 @@ fun HisabHeroGlassCard(
             label = "hero_glow_phase",
         )
         phase
+    }
+    val sheenProgress = if (heroInf == null) {
+        -1f
+    } else {
+        val s by heroInf.animateFloat(
+            initialValue = -0.6f,
+            targetValue = 1.9f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "hero_glass_sheen",
+        )
+        s
     }
     val (interaction, scale) = rememberPressScale(
         enabled = onClick != null,
@@ -282,6 +296,21 @@ fun HisabHeroGlassCard(
                     radius = size.width * 0.50f,
                     center = accentCenter,
                 )
+                if (!reduced && sheenProgress in -0.25f..1.35f) {
+                    val centerX = size.width * sheenProgress
+                    val band = size.width * 0.28f
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.085f),
+                                Color.Transparent,
+                            ),
+                            start = Offset(centerX - band, 0f),
+                            end = Offset(centerX + band, size.height),
+                        ),
+                    )
+                }
             }
             .border(1.dp, extra.glassBorder, shape)
             .then(

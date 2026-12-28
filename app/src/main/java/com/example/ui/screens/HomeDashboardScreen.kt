@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -79,6 +80,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.core.ExperienceProfileCatalog
+import com.example.core.HomeQuickActionId
+import com.example.core.HomeWidgetId
 import com.example.core.MoneyMath
 import com.example.data.local.TransactionEntity
 import com.example.i18n.AppLanguage
@@ -119,11 +123,15 @@ import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
 import androidx.compose.ui.platform.LocalDensity
 import com.example.data.local.RecurringBillEntity
+import com.example.ui.components.AllToolsShortcutCard
 import com.example.ui.components.DueItemKind
 import com.example.ui.components.DueUrgency
+import com.example.ui.components.EducationFocusCard
 import com.example.ui.components.HisabDueCalculator
 import com.example.ui.components.HisabDueSummaryItem
 import com.example.ui.components.HisabToolBadge
+import com.example.ui.components.ProfileTipCard
+import com.example.ui.components.SavingsGoalsSnapshotCard
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -150,6 +158,8 @@ fun HomeDashboardScreen(
     onOpenBudgets: () -> Unit,
     onOpenDues: () -> Unit = onOpenBudgets,
     onOpenBills: () -> Unit = onOpenBudgets,
+    onOpenGoals: () -> Unit = onOpenBudgets,
+    onOpenMore: () -> Unit = onOpenSettings,
     onMarkBillPaid: (RecurringBillEntity) -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     onRetrySync: () -> Unit = onOpenSettings,
@@ -162,12 +172,16 @@ fun HomeDashboardScreen(
     val bnDigits = state.prefs.useBanglaDigits
     val masked = state.prefs.privacyMode
     val isBn = state.prefs.language == AppLanguage.BN
+    val profileCfg = state.profileConfig
+    val profileAccent = Color(profileCfg.accentHex)
 
     var showSafeDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var heroMenuOpen by remember { mutableStateOf(false) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
-    var overviewRange by remember { mutableStateOf(HomeOverviewRange.WEEK) }
+    var overviewRange by remember(profileCfg.profile) {
+        mutableStateOf(if (profileCfg.defaultOverviewRangeDays >= 30) HomeOverviewRange.MONTH else HomeOverviewRange.WEEK)
+    }
 
     val heroReveal = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) {
@@ -322,6 +336,19 @@ fun HomeDashboardScreen(
         isLoading = !state.ready,
         skeleton = { HisabHomeSkeleton() },
     ) {
+    androidx.compose.animation.AnimatedContent(
+        targetState = profileCfg.profile,
+        transitionSpec = {
+            if (reduced) {
+                androidx.compose.animation.fadeIn(tween(0)) togetherWith androidx.compose.animation.fadeOut(tween(0))
+            } else {
+                (androidx.compose.animation.fadeIn(HisabMotion.enterTween(HisabMotion.NAV_MS, reduced = false)) +
+                    androidx.compose.animation.scaleIn(initialScale = 0.985f, animationSpec = HisabMotion.enterTween(HisabMotion.NAV_MS, reduced = false))) togetherWith
+                    androidx.compose.animation.fadeOut(HisabMotion.exitTween(HisabMotion.FAST_MS, reduced = false))
+            }
+        },
+        label = "home_profile_crossfade",
+    ) { _ ->
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -499,11 +526,34 @@ fun HomeDashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        HisabText(
-                            text = selectedAccount?.name ?: s.totalBalance,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White.copy(alpha = 0.88f),
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HisabText(
+                                text = selectedAccount?.name ?: profileCfg.heroBalanceTitle(s),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (selectedAccount == null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = profileAccent.copy(alpha = 0.24f),
+                                    border = BorderStroke(1.dp, profileAccent.copy(alpha = 0.45f)),
+                                    modifier = Modifier.testTag("home_hero_profile_badge"),
+                                ) {
+                                    HisabText(
+                                        text = profileCfg.title(s),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(2.dp))
                         if (selectedAccount != null) {
                             Box(
@@ -535,7 +585,7 @@ fun HomeDashboardScreen(
                             }
                         } else {
                             HisabText(
-                                text = s.combinedContext,
+                                text = profileCfg.heroContextLabel(s),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color(0xFFCBD5E1),
                             )
@@ -558,7 +608,7 @@ fun HomeDashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 MoneyText(
-                                    text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}/d",
+                                    text = "${MoneyMath.formatMoney(state.safeToSpend.safePerDayMinor, cur, bnDigits, privacyMasked = masked)}${s.perDaySuffix}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White,
                                     fontWeight = FontWeight.SemiBold,
@@ -666,7 +716,7 @@ fun HomeDashboardScreen(
             }
         }
 
-        // 3. Generously Spaced Quick Actions (3 primary + 2 secondary tools — never squeezed at 360dp)
+        // 3. Dynamic Quick Actions driven by active ExperienceProfileConfig
         item {
             HisabStaggeredReveal(index = 1) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -674,57 +724,126 @@ fun HomeDashboardScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        PrimaryQuickPill(
-                            label = s.quickExpense,
-                            iconRes = R.drawable.ic_action_expense,
-                            ink = extra.expense,
-                            bg = extra.expenseSoft,
-                            modifier = Modifier.weight(1f),
-                            testTag = "quick_expense_btn",
-                        ) { onQuickAdd("EXPENSE", false, false) }
-
-                        PrimaryQuickPill(
-                            label = s.quickIncome,
-                            iconRes = R.drawable.ic_action_income,
-                            ink = extra.income,
-                            bg = extra.incomeSoft,
-                            modifier = Modifier.weight(1f),
-                            testTag = "quick_income_btn",
-                        ) { onQuickAdd("INCOME", false, false) }
-
-                        PrimaryQuickPill(
-                            label = s.quickTransfer,
-                            iconRes = R.drawable.ic_action_transfer,
-                            ink = extra.primary,
-                            bg = extra.primarySoft,
-                            modifier = Modifier.weight(1f),
-                            testTag = "quick_transfer_btn",
-                        ) { onQuickAdd("TRANSFER", false, false) }
+                        profileCfg.primaryQuickActions.forEach { action ->
+                            when (action) {
+                                HomeQuickActionId.EXPENSE -> PrimaryQuickPill(
+                                    label = s.quickExpense,
+                                    iconRes = R.drawable.ic_action_expense,
+                                    ink = extra.expense,
+                                    bg = extra.expenseSoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_expense_btn",
+                                ) { onQuickAdd("EXPENSE", false, false) }
+                                HomeQuickActionId.INCOME -> PrimaryQuickPill(
+                                    label = s.quickIncome,
+                                    iconRes = R.drawable.ic_action_income,
+                                    ink = extra.income,
+                                    bg = extra.incomeSoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_income_btn",
+                                ) { onQuickAdd("INCOME", false, false) }
+                                HomeQuickActionId.TRANSFER -> PrimaryQuickPill(
+                                    label = s.quickTransfer,
+                                    iconRes = R.drawable.ic_action_transfer,
+                                    ink = extra.primary,
+                                    bg = extra.primarySoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_transfer_btn",
+                                ) { onQuickAdd("TRANSFER", false, false) }
+                                HomeQuickActionId.GOALS -> PrimaryQuickPill(
+                                    label = s.tabGoals,
+                                    iconRes = R.drawable.ic_tool_goals,
+                                    ink = profileAccent,
+                                    bg = profileAccent.copy(alpha = 0.14f),
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_goals_btn",
+                                ) { onOpenGoals() }
+                                HomeQuickActionId.BUDGETS -> PrimaryQuickPill(
+                                    label = s.tabBudgets,
+                                    iconRes = R.drawable.ic_tool_budget,
+                                    ink = extra.primary,
+                                    bg = extra.primarySoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_budgets_btn",
+                                ) { onOpenBudgets() }
+                                HomeQuickActionId.DUES -> PrimaryQuickPill(
+                                    label = s.tabDebts,
+                                    iconRes = R.drawable.ic_tool_debts,
+                                    ink = extra.warning,
+                                    bg = extra.warningSoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_dues_btn",
+                                ) { onOpenDues() }
+                                HomeQuickActionId.SCAN_RECEIPT -> PrimaryQuickPill(
+                                    label = s.quickScan,
+                                    iconRes = R.drawable.ic_action_receipt,
+                                    ink = extra.primary,
+                                    bg = extra.primarySoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_receipt_btn",
+                                ) { onQuickAdd("EXPENSE", false, true) }
+                                HomeQuickActionId.VOICE -> PrimaryQuickPill(
+                                    label = s.quickVoice,
+                                    iconRes = R.drawable.ic_action_voice,
+                                    ink = extra.primary,
+                                    bg = extra.primarySoft,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_voice_btn",
+                                ) { onQuickAdd("EXPENSE", true, false) }
+                            }
+                        }
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        SecondaryQuickPill(
-                            label = s.quickScan,
-                            iconRes = R.drawable.ic_action_receipt,
-                            modifier = Modifier.weight(1f),
-                            testTag = "quick_receipt_btn",
-                        ) { onQuickAdd("EXPENSE", false, true) }
-
-                        SecondaryQuickPill(
-                            label = s.quickVoice,
-                            iconRes = R.drawable.ic_action_voice,
-                            modifier = Modifier.weight(1f),
-                            testTag = "quick_voice_btn",
-                        ) { onQuickAdd("EXPENSE", true, false) }
+                        profileCfg.secondaryQuickActions.forEach { action ->
+                            when (action) {
+                                HomeQuickActionId.SCAN_RECEIPT -> SecondaryQuickPill(
+                                    label = s.quickScan,
+                                    iconRes = R.drawable.ic_action_receipt,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_receipt_btn",
+                                ) { onQuickAdd("EXPENSE", false, true) }
+                                HomeQuickActionId.VOICE -> SecondaryQuickPill(
+                                    label = s.quickVoice,
+                                    iconRes = R.drawable.ic_action_voice,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_voice_btn",
+                                ) { onQuickAdd("EXPENSE", true, false) }
+                                HomeQuickActionId.BUDGETS -> SecondaryQuickPill(
+                                    label = s.tabBudgets,
+                                    iconRes = R.drawable.ic_tool_budget,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_budgets_btn",
+                                ) { onOpenBudgets() }
+                                HomeQuickActionId.GOALS -> SecondaryQuickPill(
+                                    label = s.tabGoals,
+                                    iconRes = R.drawable.ic_tool_goals,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_goals_btn",
+                                ) { onOpenGoals() }
+                                HomeQuickActionId.DUES -> SecondaryQuickPill(
+                                    label = s.tabDebts,
+                                    iconRes = R.drawable.ic_tool_debts,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_dues_btn",
+                                ) { onOpenDues() }
+                                else -> SecondaryQuickPill(
+                                    label = s.quickTransfer,
+                                    iconRes = R.drawable.ic_action_transfer,
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "quick_transfer_btn",
+                                ) { onQuickAdd("TRANSFER", false, false) }
+                            }
+                        }
                     }
                 }
             }
         }
 
         // 4. Interactive Accounts Overview Carousel (tap card to filter Home context)
-        if (state.accounts.isNotEmpty()) {
+        if (HomeWidgetId.ACCOUNTS_CAROUSEL in profileCfg.dashboardWidgets && state.accounts.isNotEmpty()) {
             item {
                 HisabStaggeredReveal(index = 2) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1002,7 +1121,7 @@ fun HomeDashboardScreen(
         }
 
         // 6. Explainable Smart Insight Callout
-        if (state.insights.isNotEmpty()) {
+        if (HomeWidgetId.SMART_INSIGHT in profileCfg.dashboardWidgets && state.insights.isNotEmpty()) {
             item {
                 val topInsight = state.insights.first()
                 HisabStaggeredReveal(index = 4) {
@@ -1050,6 +1169,42 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Profile-aware sections (Student Essentials, Savings Goals Snapshot, Contextual Tip, All Tools Shortcut)
+        if (HomeWidgetId.EDUCATION_FOCUS in profileCfg.dashboardWidgets) {
+            item(key = "widget_education_focus") {
+                HisabStaggeredReveal(index = 2) {
+                    EducationFocusCard(
+                        transactions = scopedTransactions,
+                        categories = state.categories,
+                        monthStartMillis = monthRange,
+                        currency = cur,
+                        isBangla = isBn,
+                        bnDigits = bnDigits,
+                        masked = masked,
+                        accent = profileAccent,
+                        s = s,
+                        onAddExpense = { onQuickAdd("EXPENSE", false, false) },
+                    )
+                }
+            }
+        }
+
+        if (HomeWidgetId.SAVINGS_GOALS in profileCfg.dashboardWidgets) {
+            item(key = "widget_savings_goals") {
+                HisabStaggeredReveal(index = 3) {
+                    SavingsGoalsSnapshotCard(
+                        goals = state.goals,
+                        currency = cur,
+                        bnDigits = bnDigits,
+                        masked = masked,
+                        accent = profileAccent,
+                        s = s,
+                        onOpenGoals = onOpenGoals,
+                    )
+                }
+            }
+        }
+
         // 7. Recent Transactions — clean grouped Swiss ledger card
         item {
             HisabStaggeredReveal(index = 5) {
@@ -1066,8 +1221,8 @@ fun HomeDashboardScreen(
                 HisabStaggeredReveal(index = 5) {
                     HisabCard {
                         BrandedEmptyState(
-                            title = s.noTransactionsTitle,
-                            body = s.noTransactionsBody,
+                            title = profileCfg.emptyTxTitle(s),
+                            body = profileCfg.emptyTxBody(s),
                             kind = EmptyStateKind.NO_TRANSACTIONS,
                             ctaLabel = s.addFirstTransaction,
                             onCtaClick = { onQuickAdd("EXPENSE", false, false) },
@@ -1077,7 +1232,7 @@ fun HomeDashboardScreen(
             }
         } else {
             item {
-                val recent = scopedTransactions.take(5)
+                val recent = scopedTransactions.take(profileCfg.recentTxLimit)
                 HisabStaggeredReveal(index = 5) {
                     HisabCard(
                         contentPadding = 0.dp,
@@ -1105,6 +1260,36 @@ fun HomeDashboardScreen(
                 }
             }
         }
+
+        if (HomeWidgetId.PROFILE_TIP in profileCfg.dashboardWidgets) {
+            item(key = "widget_profile_tip") {
+                HisabStaggeredReveal(index = 6) {
+                    ProfileTipCard(
+                        config = profileCfg,
+                        s = s,
+                        onActionClick = {
+                            when (profileCfg.profile) {
+                                com.example.core.ExperienceProfile.STUDENT -> onOpenBudgets()
+                                com.example.core.ExperienceProfile.PROFESSIONAL -> onOpenDues()
+                                com.example.core.ExperienceProfile.PERSONAL -> onOpenBudgets()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        if (HomeWidgetId.ALL_TOOLS_SHORTCUT in profileCfg.dashboardWidgets) {
+            item(key = "widget_all_tools_shortcut") {
+                HisabStaggeredReveal(index = 7) {
+                    AllToolsShortcutCard(
+                        s = s,
+                        onOpenAllTools = onOpenMore,
+                    )
+                }
+            }
+        }
+    }
     }
     }
 
@@ -1255,12 +1440,45 @@ private fun HomeDuesCard(
                         }
                     }
                     if (overdueCount > 0) {
+                        val reducedDues = LocalReducedMotion.current
+                        val pulseAlpha = if (reducedDues) {
+                            1f
+                        } else {
+                            val inf = rememberInfiniteTransition(label = "dues_overdue_pulse")
+                            val a by inf.animateFloat(
+                                initialValue = 0.45f,
+                                targetValue = 1f,
+                                animationSpec = infiniteRepeatable(
+                                    animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                                    repeatMode = RepeatMode.Reverse,
+                                ),
+                                label = "dues_dot_alpha",
+                            )
+                            a
+                        }
                         val ovText = if (bnDigits) MoneyMath.toBanglaDigits("$overdueCount") else "$overdueCount"
-                        HisabText(
-                            text = "$ovText ${s.overdue}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = extra.expense,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .graphicsLayer {
+                                        alpha = pulseAlpha
+                                        val s = 0.85f + 0.28f * pulseAlpha
+                                        scaleX = s
+                                        scaleY = s
+                                    }
+                                    .clip(CircleShape)
+                                    .background(extra.expense),
+                            )
+                            HisabText(
+                                text = "$ovText ${s.overdue}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.expense,
+                            )
+                        }
                     } else if (urgentCount > 0) {
                         val urgText = if (bnDigits) MoneyMath.toBanglaDigits("$urgentCount") else "$urgentCount"
                         HisabText(

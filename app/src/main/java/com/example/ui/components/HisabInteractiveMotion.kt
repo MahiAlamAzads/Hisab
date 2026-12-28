@@ -404,12 +404,15 @@ fun <T> HisabPillGlideGroup(
                     ) {
                         HisabText(
                             text = label,
-                            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                            style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).let {
+                                it.copy(lineHeight = if (compact) it.fontSize * 1.25f else it.lineHeight)
+                            },
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                             color = ink,
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                 }

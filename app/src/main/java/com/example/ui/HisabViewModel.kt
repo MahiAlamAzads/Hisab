@@ -6,6 +6,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.core.CsvParsedRow
+import com.example.core.ExperienceProfile
+import com.example.core.ExperienceProfileCatalog
+import com.example.core.ExperienceProfileConfig
 import com.example.core.FinancialInsightsEngine
 import com.example.core.InsightItem
 import com.example.core.SafeToSpendBreakdown
@@ -38,10 +41,13 @@ import com.example.ui.theme.HisabFontId
 import com.example.ui.theme.HisabThemeId
 import com.example.ui.theme.ThemeMode
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -75,11 +81,15 @@ data class HisabUiState(
     val statusBanner: String? = null,
     val lastDeletedTx: TransactionEntity? = null,
     val themeSwitchNonce: Int = 0,
+    val profileSwitchNonce: Int = 0,
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
     val isTestAdMode: Boolean = true,
     val ready: Boolean = false,
-)
+) {
+    val profileConfig: ExperienceProfileConfig
+        get() = ExperienceProfileCatalog.configFor(prefs.experienceProfile)
+}
 
 private data class BaseDataBundle(
     val prefs: UserPreferences,
@@ -104,6 +114,7 @@ private data class MetaState(
     val statusBanner: String? = null,
     val lastDeletedTx: TransactionEntity? = null,
     val themeSwitchNonce: Int = 0,
+    val profileSwitchNonce: Int = 0,
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
 )
@@ -136,17 +147,76 @@ class HisabViewModel(
         PlanDataBundle(budgets, debts, bills, goals, journal)
     }
 
-    val uiState: StateFlow<HisabUiState> = combine(
+    private data class FinancialProjection(
+        val base: BaseDataBundle,
+        val plan: PlanDataBundle,
+        val strings: HisabStrings,
+        val balances: Map<String, Long>,
+        val liquidBalance: Long,
+        val cardDebt: Long,
+        val monthIncome: Long,
+        val monthExpense: Long,
+        val prevMonthExpense: Long,
+        val budgetSpentMap: Map<String, Long>,
+        val annualRecurring: Long,
+        val safeToSpend: SafeToSpendBreakdown,
+        val insights: List<InsightItem>,
+    )
+
+    private val projectionFlow = combine(
         baseFlow,
         planFlow,
+    ) { base, plan ->
+        buildProjection(base, plan)
+    }.distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
+
+    val uiState: StateFlow<HisabUiState> = combine(
+        projectionFlow,
         metaState,
-    ) { base, plan, meta ->
-        buildUiState(base, plan, meta)
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(5000L),
-        initialValue = HisabUiState(),
-    )
+    ) { proj, meta ->
+        val lockRequired = proj.base.prefs.hasPinLock || proj.base.prefs.biometricLockEnabled
+        val pinOk = !lockRequired || meta.pinUnlocked
+        HisabUiState(
+            prefs = proj.base.prefs,
+            strings = proj.strings,
+            accounts = proj.base.accounts,
+            accountBalances = proj.balances,
+            liquidBalanceMinor = proj.liquidBalance,
+            creditCardDebtMinor = proj.cardDebt,
+            categories = proj.base.categories,
+            transactions = proj.base.transactions,
+            monthIncomeMinor = proj.monthIncome,
+            monthExpenseMinor = proj.monthExpense,
+            prevMonthExpenseMinor = proj.prevMonthExpense,
+            safeToSpend = proj.safeToSpend,
+            budgets = proj.plan.budgets,
+            budgetSpentMap = proj.budgetSpentMap,
+            debts = proj.plan.debts,
+            bills = proj.plan.bills,
+            annualRecurringMinor = proj.annualRecurring,
+            goals = proj.plan.goals,
+            journal = proj.plan.journal,
+            insights = proj.insights,
+            currentUser = meta.user,
+            isPinUnlocked = pinOk,
+            isSyncing = meta.isSyncing,
+            syncError = meta.syncError,
+            statusBanner = meta.statusBanner,
+            lastDeletedTx = meta.lastDeletedTx,
+            themeSwitchNonce = meta.themeSwitchNonce,
+            profileSwitchNonce = meta.profileSwitchNonce,
+            adAvailability = meta.adAvailability,
+            adError = meta.adError,
+            isTestAdMode = rewardedAdController?.isTestMode ?: true,
+            ready = true,
+        )
+    }.distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000L),
+            initialValue = HisabUiState(),
+        )
 
     init {
         viewModelScope.launch {
@@ -170,13 +240,34 @@ class HisabViewModel(
      * Derives immutable dashboard, ledger, budget, and insight projections from Room flows
      * using exact integer minor units and precomputed month timestamp boundaries.
      */
-    private fun buildUiState(base: BaseDataBundle, plan: PlanDataBundle, meta: MetaState): HisabUiState {
+    private fun buildProjection(base: BaseDataBundle, plan: PlanDataBundle): FinancialProjection {
         val prefs = base.prefs
         val strings = stringsFor(prefs.language)
         val catsById = base.categories.associateBy { it.id }
 
-        // Exact integer minor-unit balances per account
-        val balances = base.accounts.associate { it.id to it.openingBalanceMinor }.toMutableMap()
+        val curMonthStart = Calendar.getInstance().apply {
+            set(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val curMonthStartMillis = curMonthStart.timeInMillis
+        val curMonthEndMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
+        val prevMonthStartMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
+
+        // Single pass over all transactions for balances, monthly totals, and budget spend aggregation
+        val balances = HashMap<String, Long>(base.accounts.size * 2)
+        for (acc in base.accounts) {
+            balances[acc.id] = acc.openingBalanceMinor
+        }
+        val currentMonthTxs = ArrayList<TransactionEntity>(base.transactions.size / 2 + 4)
+        var monthIncome = 0L
+        var monthExpense = 0L
+        var prevMonthExpense = 0L
+        var overallCurMonthExpense = 0L
+        val expenseByCategory = HashMap<String, Long>(base.categories.size * 2)
+
         for (tx in base.transactions) {
             val amt = tx.reportingAmountMinor
             when (tx.txType) {
@@ -197,50 +288,38 @@ class HisabViewModel(
                     balances[tx.accountId] = (balances[tx.accountId] ?: 0L) + amt
                 }
             }
+            val ts = tx.txTimestampMillis
+            if (ts in curMonthStartMillis until curMonthEndMillis) {
+                currentMonthTxs.add(tx)
+                if (tx.txType == "INCOME" || tx.txType == "REFUND") {
+                    monthIncome += amt
+                } else if (tx.txType == "EXPENSE") {
+                    monthExpense += amt
+                    overallCurMonthExpense += amt
+                    tx.categoryId?.let { catId ->
+                        expenseByCategory[catId] = (expenseByCategory[catId] ?: 0L) + amt
+                    }
+                }
+            } else if (ts in prevMonthStartMillis until curMonthStartMillis && tx.txType == "EXPENSE") {
+                prevMonthExpense += amt
+            }
         }
 
-        val liquidBalance = base.accounts
-            .filter { !it.archived && it.accountType != "CREDIT_CARD" }
-            .sumOf { balances[it.id] ?: 0L }
-        val cardDebt = base.accounts
-            .filter { !it.archived && it.accountType == "CREDIT_CARD" }
-            .sumOf { (-(balances[it.id] ?: 0L)).coerceAtLeast(0L) }
-
-        val curMonthStart = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        var liquidBalance = 0L
+        var cardDebt = 0L
+        for (acc in base.accounts) {
+            if (!acc.archived) {
+                val b = balances[acc.id] ?: 0L
+                if (acc.accountType == "CREDIT_CARD") {
+                    if (b < 0L) cardDebt += -b
+                } else {
+                    liquidBalance += b
+                }
+            }
         }
-        val curMonthStartMillis = curMonthStart.timeInMillis
-        val curMonthEndMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
-        val prevMonthStartMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
-
-        val currentMonthTxs = base.transactions.filter { tx ->
-            tx.txTimestampMillis in curMonthStartMillis until curMonthEndMillis
-        }
-        val prevMonthTxs = base.transactions.filter { tx ->
-            tx.txTimestampMillis in prevMonthStartMillis until curMonthStartMillis
-        }
-
-        // Exclude transfers & card repayments from income/expense totals to prevent double-counting
-        val monthIncome = currentMonthTxs
-            .filter { it.txType == "INCOME" || it.txType == "REFUND" }
-            .sumOf { it.reportingAmountMinor }
-        val monthExpense = currentMonthTxs
-            .filter { it.txType == "EXPENSE" }
-            .sumOf { it.reportingAmountMinor }
-        val prevMonthExpense = prevMonthTxs
-            .filter { it.txType == "EXPENSE" }
-            .sumOf { it.reportingAmountMinor }
 
         val budgetSpentMap = plan.budgets.associate { b ->
-            val spent = currentMonthTxs
-                .filter { tx ->
-                    tx.txType == "EXPENSE" && (b.categoryId == null || tx.categoryId == b.categoryId)
-                }
-                .sumOf { it.reportingAmountMinor }
+            val spent = if (b.categoryId == null) overallCurMonthExpense else (expenseByCategory[b.categoryId] ?: 0L)
             b.id to spent
         }
 
@@ -299,40 +378,20 @@ class HisabViewModel(
             annualRecurringMinor = annualRecurring,
         )
 
-        val lockRequired = prefs.hasPinLock || prefs.biometricLockEnabled
-        val pinOk = !lockRequired || meta.pinUnlocked
-        return HisabUiState(
-            prefs = prefs,
+        return FinancialProjection(
+            base = base,
+            plan = plan,
             strings = strings,
-            accounts = base.accounts,
-            accountBalances = balances,
-            liquidBalanceMinor = liquidBalance,
-            creditCardDebtMinor = cardDebt,
-            categories = base.categories,
-            transactions = base.transactions,
-            monthIncomeMinor = monthIncome,
-            monthExpenseMinor = monthExpense,
-            prevMonthExpenseMinor = prevMonthExpense,
-            safeToSpend = safeToSpend,
-            budgets = plan.budgets,
+            balances = balances,
+            liquidBalance = liquidBalance,
+            cardDebt = cardDebt,
+            monthIncome = monthIncome,
+            monthExpense = monthExpense,
+            prevMonthExpense = prevMonthExpense,
             budgetSpentMap = budgetSpentMap,
-            debts = plan.debts,
-            bills = plan.bills,
-            annualRecurringMinor = annualRecurring,
-            goals = plan.goals,
-            journal = plan.journal,
+            annualRecurring = annualRecurring,
+            safeToSpend = safeToSpend,
             insights = insights,
-            currentUser = meta.user,
-            isPinUnlocked = pinOk,
-            isSyncing = meta.isSyncing,
-            syncError = meta.syncError,
-            statusBanner = meta.statusBanner,
-            lastDeletedTx = meta.lastDeletedTx,
-            themeSwitchNonce = meta.themeSwitchNonce,
-            adAvailability = meta.adAvailability,
-            adError = meta.adError,
-            isTestAdMode = rewardedAdController?.isTestMode ?: true,
-            ready = true,
         )
     }
 
@@ -358,8 +417,13 @@ class HisabViewModel(
                     remoteSelectedFontId = remote.selectedFontId,
                     remoteUnlockedFonts = remote.unlockedFontIds,
                 )
+                prefsRepo.mergeCloudExperienceProfile(
+                    remoteProfileKey = remote.experienceProfile,
+                    remoteUpdatedAtMillis = remote.experienceProfileUpdatedAt,
+                )
             }
-            val res = repository.syncAllToCloud(state.prefs, user.displayName)
+            val latestPrefs = uiState.value.prefs
+            val res = repository.syncAllToCloud(latestPrefs, user.displayName)
             val err = if (res.isFailure) {
                 res.exceptionOrNull()?.localizedMessage ?: state.strings.syncErrorBody
             } else null
@@ -401,6 +465,32 @@ class HisabViewModel(
     fun setZeroBased(enabled: Boolean) = viewModelScope.launch { prefsRepo.setZeroBasedBudgeting(enabled) }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReducedMotion(enabled) }
     fun toggleFavoriteId(id: String) = viewModelScope.launch { prefsRepo.toggleFavoriteId(id) }
+
+    fun setExperienceProfile(profile: ExperienceProfile, triggerAnimation: Boolean = true) {
+        viewModelScope.launch {
+            val prev = uiState.value.prefs.experienceProfile
+            prefsRepo.setExperienceProfile(profile)
+            val cfg = ExperienceProfileCatalog.configFor(profile)
+            val curMeta = metaState.value
+            metaState.value = curMeta.copy(
+                profileSwitchNonce = if (triggerAnimation && prev != profile) curMeta.profileSwitchNonce + 1 else curMeta.profileSwitchNonce,
+                statusBanner = cfg.switchDoneMessage(uiState.value.strings),
+            )
+            // Safely sync preference update when signed in without touching any financial records
+            val user = metaState.value.user
+            if (user != null) {
+                runCatching {
+                    cloudSync.syncProfile(
+                        uiState.value.prefs.copy(
+                            experienceProfile = profile,
+                            experienceProfileUpdatedAt = System.currentTimeMillis(),
+                        ),
+                        user.displayName,
+                    )
+                }
+            }
+        }
+    }
 
     fun applyTheme(themeId: HisabThemeId, triggerAnimation: Boolean = true) {
         viewModelScope.launch {
@@ -505,11 +595,15 @@ class HisabViewModel(
         }
     }
 
-    fun completeOnboarding(guestMode: Boolean, startingAccountType: String) {
+    fun completeOnboarding(
+        guestMode: Boolean,
+        startingAccountType: String,
+        profile: ExperienceProfile = ExperienceProfile.PERSONAL,
+    ) {
         viewModelScope.launch {
             val cur = uiState.value.prefs.defaultCurrency
             repository.ensureSeeded(cur, startingAccountType)
-            prefsRepo.completeOnboarding(guestMode)
+            prefsRepo.completeOnboarding(guestMode, profile)
         }
     }
 

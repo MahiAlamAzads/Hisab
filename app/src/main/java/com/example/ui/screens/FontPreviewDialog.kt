@@ -217,7 +217,7 @@ fun FontPreviewDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = mixed(if (isBangla) "মোট ব্যালেন্স · Total Balance" else "Total Balance · মোট ব্যালেন্স"),
+                                text = mixed(strings.fontPreviewHeroCaption),
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = pair.latinFamily),
                                 color = Color.White.copy(alpha = 0.85f),
                             )
@@ -236,7 +236,7 @@ fun FontPreviewDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = mixed(if (isBangla) "+৳৬৫,০০০ আয়" else "+৳65,000 Income"),
+                                    text = mixed(strings.fontPreviewIncomeSample),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = pair.latinFamily,
                                         fontWeight = FontWeight.SemiBold,
@@ -244,7 +244,7 @@ fun FontPreviewDialog(
                                     color = Color(0xFF34D399),
                                 )
                                 Text(
-                                    text = mixed(if (isBangla) "−৳১৬,৫০০ খরচ" else "−৳16,500 Spent"),
+                                    text = mixed(strings.fontPreviewSpentSample),
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = pair.latinFamily,
                                         fontWeight = FontWeight.SemiBold,
@@ -292,7 +292,7 @@ fun FontPreviewDialog(
                                     Spacer(Modifier.width(10.dp))
                                     Column {
                                         Text(
-                                            text = mixed(if (isBangla) "দৈনন্দিন বাজার · Groceries" else "Bazaar & Groceries · বাজার"),
+                                            text = mixed(strings.fontPreviewRowTitle),
                                             style = MaterialTheme.typography.titleSmall.copy(
                                                 fontFamily = pair.latinFamily,
                                                 fontWeight = FontWeight.SemiBold,
@@ -300,7 +300,7 @@ fun FontPreviewDialog(
                                             color = extra.textPrimary,
                                         )
                                         Text(
-                                            text = mixed(if (isBangla) "বিকাশ · আজ ১০:৩০ AM" else "bKash · Today 10:30 AM"),
+                                            text = mixed(strings.fontPreviewRowSub),
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontFamily = pair.latinFamily,
                                             ),

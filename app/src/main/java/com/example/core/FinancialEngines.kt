@@ -87,7 +87,7 @@ object FinancialInsightsEngine {
                         titleEn = "Top category: ${topCat.key.first} ($pct%)",
                         titleBn = "সর্বোচ্চ খরচ: ${topCat.key.second} (${MoneyMath.toBanglaDigits("$pct")}%)",
                         detailEn = "Total $fmtAmt across ${topCat.value.size} entries this month.",
-                        detailBn = "এই মাসে ${MoneyMath.toBanglaDigits("${topCat.value.size}")}টি এন্ট্রিতে মোট $fmtAmt খরচ হয়েছে।",
+                        detailBn = "এই মাসে ${MoneyMath.toBanglaDigits("${topCat.value.size}")}টি লেনদেনে মোট $fmtAmt খরচ হয়েছে।",
                     )
                 )
             }

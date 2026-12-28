@@ -56,6 +56,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrandedSplashScreen(
     appReady: Boolean = true,
+    appTitle: String = "Hisab-হিসাব",
+    tagline: String = "Track Every Taka.",
     onFinished: () -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
@@ -172,7 +174,7 @@ fun BrandedSplashScreen(
                 ) {
                     AsyncImage(
                         model = R.drawable.ic_hisab_logo_art_1798219797280,
-                        contentDescription = "Hisab-হিসাব",
+                        contentDescription = appTitle,
                         placeholder = previewPainter,
                         error = previewPainter,
                         contentScale = ContentScale.Crop,
@@ -184,7 +186,7 @@ fun BrandedSplashScreen(
             Spacer(Modifier.height(22.dp))
 
             HisabText(
-                text = "Hisab-হিসাব",
+                text = appTitle,
                 color = extra.textPrimary,
                 style = MaterialTheme.typography.displayLarge.copy(fontSize = 34.sp, fontWeight = FontWeight.Bold),
                 modifier = Modifier
@@ -195,7 +197,7 @@ fun BrandedSplashScreen(
             Spacer(Modifier.height(6.dp))
 
             HisabText(
-                text = "Track Every Taka.",
+                text = tagline,
                 color = extra.primary,
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier

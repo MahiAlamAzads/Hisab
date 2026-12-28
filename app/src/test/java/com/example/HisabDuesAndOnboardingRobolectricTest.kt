@@ -5,6 +5,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.example.data.local.AccountEntity
 import com.example.data.local.DebtEntity
 import com.example.data.local.RecurringBillEntity
@@ -13,6 +14,8 @@ import com.example.i18n.EnglishStrings
 import com.example.ui.HisabUiState
 import com.example.ui.components.DueUrgency
 import com.example.ui.components.HisabDueCalculator
+import com.example.ui.components.HisabHeroGlassCard
+import com.example.ui.components.HisabText
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.screens.HomeDashboardScreen
 import com.example.ui.screens.MoreHubScreen
@@ -160,10 +163,80 @@ class HisabDuesAndOnboardingRobolectricTest {
 
         composeRule.onNodeWithTag("onboarding_hero_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_next_button").performClick()
-        composeRule.onNodeWithTag("onboarding_wallet_BKASH").assertIsDisplayed().performClick()
-        composeRule.onNodeWithTag("continue_guest_button").performClick()
+        composeRule.onNodeWithTag("onboarding_profile_continue_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("onboarding_wallet_BKASH").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("continue_guest_button").performScrollTo().performClick()
 
         assertEquals(true, finishedGuest)
         assertEquals("BKASH", finishedAccount)
+    }
+
+    @Test
+    fun onboardingLiveAnimationsTransitionAndPreviewWorkWithMotionEnabled() {
+        var finishedAccount: String? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, userReducedMotion = false) {
+                OnboardingScreen(
+                    prefs = UserPreferences(themeMode = ThemeMode.DARK, reducedMotion = false),
+                    strings = EnglishStrings,
+                    onLanguageChange = {},
+                    onCurrencyChange = {},
+                    onThemeChange = {},
+                    onGoogleSignedIn = {},
+                    onFinish = { _, acc -> finishedAccount = acc },
+                )
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onNodeWithTag("onboarding_hero_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.mainClock.advanceTimeBy(650L)
+        composeRule.onNodeWithTag("onboarding_profile_continue_button").performClick()
+        composeRule.mainClock.advanceTimeBy(650L)
+        composeRule.onNodeWithTag("onboarding_wallet_NAGAD").assertExists().performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.onNodeWithTag("continue_guest_button").performClick()
+        composeRule.mainClock.advanceTimeBy(100L)
+
+        assertEquals("NAGAD", finishedAccount)
+    }
+
+    @Test
+    fun heroGlassCardAndBottomBarComposeCleanlyWithAmbientMotionEnabled() {
+        var selectedTab: HisabTab? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            HisabTheme(themeMode = ThemeMode.DARK, userReducedMotion = false) {
+                androidx.compose.foundation.layout.Column {
+                    HisabHeroGlassCard {
+                        HisabText("Balance")
+                    }
+                    HisabBottomBar(
+                        currentTab = HisabTab.HOME,
+                        tabLabels = mapOf(
+                            HisabTab.HOME to "Home",
+                            HisabTab.LEDGER to "Ledger",
+                            HisabTab.INSIGHTS to "Insights",
+                            HisabTab.MORE to "More",
+                        ),
+                        addContentDescription = "Add",
+                        sheetOpen = false,
+                        onSelectTab = { selectedTab = it },
+                        onAddClick = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeBy(600L)
+        composeRule.onNodeWithText("Balance").assertIsDisplayed()
+        composeRule.onNodeWithTag("fab_quick_add").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_ledger").assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(300L)
+        assertEquals(HisabTab.LEDGER, selectedTab)
     }
 }

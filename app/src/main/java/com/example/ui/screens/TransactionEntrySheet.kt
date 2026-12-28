@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
+import com.example.core.ExperienceProfileCatalog
 import com.example.core.ExpressionEvaluator
 import com.example.core.MoneyMath
 import com.example.core.SupportedCurrency
@@ -154,8 +155,12 @@ fun TransactionEntrySheet(
     }
 
     val catKind = if (txType == "INCOME" || txType == "REFUND") "INCOME" else "EXPENSE"
-    val filteredCategories = remember(state.categories, catKind) {
-        state.categories.filter { it.kind == catKind && !it.archived }
+    val filteredCategories = remember(state.categories, catKind, state.prefs.experienceProfile) {
+        ExperienceProfileCatalog.prioritizeCategories(
+            categories = state.categories.filter { it.kind == catKind && !it.archived },
+            kind = catKind,
+            profile = state.prefs.experienceProfile,
+        )
     }
     var categoryId by remember {
         val preferred = initialTx?.categoryId

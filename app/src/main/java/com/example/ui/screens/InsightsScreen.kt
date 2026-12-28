@@ -128,7 +128,12 @@ fun InsightsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var timeframe by remember { mutableStateOf(AnalyticsTimeframe.MONTH) }
+    val profileCfg = state.profileConfig
+    var timeframe by remember(profileCfg.profile) {
+        mutableStateOf(
+            if (profileCfg.defaultOverviewRangeDays <= 7) AnalyticsTimeframe.WEEK else AnalyticsTimeframe.MONTH
+        )
+    }
     var selectedCatId by remember { mutableStateOf<String?>(null) }
     var selectedTrendIdx by remember { mutableStateOf<Int?>(null) }
     var catChartMode by remember { mutableIntStateOf(0) } // 0 = Donut, 1 = Sorted Bars
@@ -171,7 +176,7 @@ fun InsightsScreen(
             .groupBy { it.categoryId ?: "cat_other_expense" }
             .map { (catId, list) ->
                 val cat = catsMap[catId]
-                val name = if (isBn) cat?.nameBn ?: "অন্যান্য" else cat?.nameEn ?: "Other"
+                val name = if (isBn) cat?.nameBn ?: s.otherCategory else cat?.nameEn ?: s.otherCategory
                 val total = list.sumOf { it.reportingAmountMinor }
                 val color = Color(cat?.colorHex ?: 0xFF465CFF)
                 Triple(catId, Triple(name, total, color), list.size)
@@ -214,7 +219,7 @@ fun InsightsScreen(
         // Header & Timeframe Selector
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HisabText(s.navInsights, style = MaterialTheme.typography.headlineLarge, color = extra.textPrimary)
+                HisabText(s.insightsPageTitle, style = MaterialTheme.typography.headlineLarge, color = extra.textPrimary)
                 HisabScrollablePillStrip(
                     options = listOf(
                         AnalyticsTimeframe.WEEK to s.timeframeWeek,
@@ -230,6 +235,13 @@ fun InsightsScreen(
                         selectedTrendIdx = null
                     },
                 )
+                if (profileCfg.insightsCompactMode) {
+                    HisabText(
+                        text = s.profileStudentCompactNote,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(profileCfg.accentHex),
+                    )
+                }
             }
         }
 
@@ -937,7 +949,7 @@ fun InsightsScreen(
                             val csv = onExportCsv()
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/csv"
-                                putExtra(Intent.EXTRA_SUBJECT, "Hisab-হিসাব Statement")
+                                putExtra(Intent.EXTRA_SUBJECT, s.emailSubjectStatement)
                                 putExtra(Intent.EXTRA_TEXT, csv)
                             }
                             context.startActivity(Intent.createChooser(sendIntent, s.exportStatement))

@@ -132,6 +132,7 @@ fun PlanHubScreen(
     val bnDigits = state.prefs.useBanglaDigits
     val masked = state.prefs.privacyMode
     val isBn = state.prefs.language == AppLanguage.BN
+    val planDateFmt = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
 
     var tabIndex by remember(initialTab) { mutableIntStateOf(initialTab) }
     var showBudgetDialog by remember { mutableStateOf(false) }
@@ -339,7 +340,7 @@ fun PlanHubScreen(
                                         Column(Modifier.weight(1f)) {
                                             HisabText(b.name, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
                                             HisabText(
-                                                text = "$groupLabel · ${b.period}",
+                                                text = "$groupLabel · ${s.formatBudgetPeriod(b.period)}",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = extra.textSecondary,
                                             )
@@ -437,7 +438,6 @@ fun PlanHubScreen(
                                 }
                             }
                         } else {
-                            val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                             items(state.bills, key = { it.id }) { bill ->
                                 val isOverdue = bill.active && bill.nextDueMillis < System.currentTimeMillis()
                                 val billBorder by animateColorAsState(
@@ -515,10 +515,10 @@ fun PlanHubScreen(
                                                 billDelta < 0 -> s.formatOverdueDays(-billDelta, bnDigits)
                                                 billDelta == 0 -> s.dueTodayLabel
                                                 billDelta <= 7 -> s.formatDueInDays(billDelta, bnDigits)
-                                                else -> "${s.dueDate}: ${fmt.format(Date(bill.nextDueMillis))}"
+                                                else -> "${s.dueDate}: ${planDateFmt.format(Date(bill.nextDueMillis))}"
                                             }
                                             HisabText(
-                                                text = "${bill.schedule} · $billDueStatus",
+                                                text = "${s.formatSchedule(bill.schedule)} · $billDueStatus",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (isOverdue) extra.expense else if (bill.active && billDelta <= 3) extra.warning else extra.textSecondary,
                                             )
@@ -753,7 +753,6 @@ fun PlanHubScreen(
                                 }
                             }
                         } else {
-                            val debtFmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
                             items(state.debts, key = { it.id }) { debt ->
                                 val isLent = debt.direction == "LENT"
                                 val dueDelta = debt.dueDateMillis?.let { HisabDueCalculator.daysFromToday(it) }
@@ -797,7 +796,7 @@ fun PlanHubScreen(
                                                     dueDelta < 0 -> s.formatOverdueDays(-dueDelta, bnDigits)
                                                     dueDelta == 0 -> s.dueTodayLabel
                                                     dueDelta <= 7 -> s.formatDueInDays(dueDelta, bnDigits)
-                                                    else -> "${s.dueDate}: ${debtFmt.format(Date(debt.dueDateMillis))}"
+                                                    else -> "${s.dueDate}: ${planDateFmt.format(Date(debt.dueDateMillis))}"
                                                 }
                                                 HisabText(
                                                     text = dueText,
@@ -1041,7 +1040,7 @@ fun PlanHubScreen(
                             FilterChip(
                                 selected = schedule == sch,
                                 onClick = { schedule = sch },
-                                label = { HisabText(sch, style = MaterialTheme.typography.labelMedium) },
+                                label = { HisabText(s.formatSchedule(sch), style = MaterialTheme.typography.labelMedium) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }

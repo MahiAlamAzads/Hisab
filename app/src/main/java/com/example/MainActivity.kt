@@ -8,8 +8,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -76,9 +81,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -117,6 +126,7 @@ import com.example.R
 import com.example.ui.components.HisabIconPack
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
+import com.example.ui.components.ProfileTransitionOverlay
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemeTransitionOverlay
 import com.google.firebase.Firebase
@@ -196,6 +206,7 @@ private fun HisabRoot(
     var currentTab by remember { mutableStateOf(HisabTab.HOME) }
     var moreSubRoute by remember { mutableStateOf(MoreSubRoute.NONE) }
     var planInitialTab by remember { mutableIntStateOf(0) }
+    var pendingOnboardingProfile by remember { mutableStateOf(state.prefs.experienceProfile) }
 
     var showTxSheet by remember { mutableStateOf(false) }
     var editingTx by remember { mutableStateOf<TransactionEntity?>(null) }
@@ -278,6 +289,8 @@ private fun HisabRoot(
                 RootStage.SPLASH -> {
                     BrandedSplashScreen(
                         appReady = state.ready,
+                        appTitle = state.strings.appTitle,
+                        tagline = state.strings.tagline,
                         onFinished = { showSplash = false },
                     )
                 }
@@ -294,7 +307,10 @@ private fun HisabRoot(
                         onCurrencyChange = vm::setCurrency,
                         onThemeChange = vm::setThemeMode,
                         onGoogleSignedIn = vm::onAuthStateChanged,
-                        onFinish = { guest, startAcc -> vm.completeOnboarding(guest, startAcc) },
+                        onProfileSelected = { pendingOnboardingProfile = it },
+                        onFinish = { guest, startAcc ->
+                            vm.completeOnboarding(guest, startAcc, pendingOnboardingProfile)
+                        },
                     )
                 }
                 RootStage.LOCKED -> {
@@ -475,6 +491,7 @@ private fun HisabRoot(
                                             onExportJsonBackup = vm::exportJsonBackup,
                                             onOpenThemes = { moreSubRoute = MoreSubRoute.THEMES },
                                             onOpenRewards = { moreSubRoute = MoreSubRoute.REWARDS },
+                                            onChangeExperienceProfile = vm::setExperienceProfile,
                                         )
                                         MoreSubRoute.THEMES -> ThemeStudioScreen(
                                             state = state,
@@ -577,6 +594,15 @@ private fun HisabRoot(
                                                 quickReceipt = false
                                                 showTxSheet = true
                                             },
+                                            onOpenGoals = {
+                                                planInitialTab = 3
+                                                currentTab = HisabTab.MORE
+                                                moreSubRoute = MoreSubRoute.PLAN
+                                            },
+                                            onOpenMore = {
+                                                currentTab = HisabTab.MORE
+                                                moreSubRoute = MoreSubRoute.NONE
+                                            },
                                         )
                                         HisabTab.LEDGER -> LedgerScreen(
                                             state = state,
@@ -663,6 +689,10 @@ private fun HisabRoot(
             themeId = state.prefs.appliedThemeId,
             triggerNonce = state.themeSwitchNonce,
         )
+        ProfileTransitionOverlay(
+            profile = state.prefs.experienceProfile,
+            triggerNonce = state.profileSwitchNonce,
+        )
         }
     }
 }
@@ -729,27 +759,62 @@ internal fun HisabBottomBar(
                         animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
                         label = "bottom_fab_rot",
                     )
-                    Surface(
-                        onClick = onAddClick,
-                        interactionSource = fabInteraction,
-                        shape = CircleShape,
-                        color = extra.brandPrimary,
-                        shadowElevation = 6.dp,
-                        border = BorderStroke(1.5.dp, extra.glassBorder),
+                    val fabHaloPulse = if (reduced || sheetOpen) {
+                        0f
+                    } else {
+                        val inf = rememberInfiniteTransition(label = "fab_halo_inf")
+                        val p by inf.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 1f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+                                repeatMode = RepeatMode.Reverse,
+                            ),
+                            label = "fab_halo_pulse",
+                        )
+                        p
+                    }
+                    Box(
                         modifier = Modifier
-                            .size(50.dp)
-                            .scale(fabScale)
-                            .testTag("fab_quick_add"),
+                            .size(62.dp)
+                            .drawBehind {
+                                if (!reduced && !sheetOpen) {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                extra.brandPrimary.copy(alpha = 0.22f + 0.14f * fabHaloPulse),
+                                                Color.Transparent,
+                                            ),
+                                        ),
+                                        radius = size.minDimension * (0.44f + 0.08f * fabHaloPulse),
+                                        center = Offset(size.width / 2f, size.height / 2f),
+                                    )
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_nav_add),
-                                contentDescription = addContentDescription,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .size(26.dp)
-                                    .rotate(fabIconRot),
-                            )
+                        Surface(
+                            onClick = onAddClick,
+                            interactionSource = fabInteraction,
+                            shape = CircleShape,
+                            color = extra.brandPrimary,
+                            shadowElevation = 6.dp,
+                            border = BorderStroke(1.5.dp, extra.glassBorder),
+                            modifier = Modifier
+                                .size(50.dp)
+                                .scale(fabScale)
+                                .testTag("fab_quick_add"),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_nav_add),
+                                    contentDescription = addContentDescription,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .rotate(fabIconRot),
+                                )
+                            }
                         }
                     }
                 }
@@ -841,6 +906,11 @@ private fun BottomBarItem(
             }
         }
         Spacer(Modifier.height(3.dp))
+        val dotProgress by animateFloatAsState(
+            targetValue = if (selected) 1f else 0f,
+            animationSpec = HisabMotion.bouncySpringOrSnap(reduced),
+            label = "nav_active_dot",
+        )
         HisabText(
             text = label,
             style = MaterialTheme.typography.labelSmall,
@@ -848,6 +918,18 @@ private fun BottomBarItem(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .size(4.dp)
+                .graphicsLayer {
+                    scaleX = dotProgress
+                    scaleY = dotProgress
+                    alpha = dotProgress
+                }
+                .clip(CircleShape)
+                .background(extra.primary),
         )
     }
 }

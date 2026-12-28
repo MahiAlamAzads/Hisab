@@ -57,7 +57,19 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import coil.compose.AsyncImage
 import com.example.core.CsvParsedRow
+import com.example.core.ExperienceProfile
+import com.example.core.ExperienceProfileCatalog
 import com.example.core.MoneyMath
 import com.example.core.SupportedCurrency
 import com.example.data.local.AccountEntity
@@ -81,6 +93,8 @@ import com.example.ui.components.HisabText
 import com.example.ui.components.HisabToggleSwitch
 import com.example.ui.components.MoneyText
 import com.example.ui.components.HisabAccountBadge
+import com.example.ui.components.ProfileSwitchPreviewSheet
+import com.example.ui.components.ProfileThumbnailCard
 import com.example.ui.components.accountIconFor
 import com.example.ui.security.BiometricAvailability
 import com.example.ui.security.BiometricLockHelper
@@ -117,6 +131,7 @@ fun SettingsScreen(
     onExportJsonBackup: suspend () -> String,
     onOpenThemes: () -> Unit = {},
     onOpenRewards: () -> Unit = {},
+    onChangeExperienceProfile: (ExperienceProfile) -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
 
@@ -134,6 +149,7 @@ fun SettingsScreen(
     var showAccountDialog by remember { mutableStateOf(false) }
     var showCsvDialog by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    var previewCandidateProfile by remember { mutableStateOf<ExperienceProfile?>(null) }
 
     var appearanceExpanded by rememberSaveable { mutableStateOf(true) }
     var privacyExpanded by rememberSaveable { mutableStateOf(true) }
@@ -280,9 +296,158 @@ fun SettingsScreen(
             }
         }
 
+        // Experience Profile Switcher Card
+        item {
+            val activeCfg = state.profileConfig
+            val activeAccent = Color(activeCfg.accentHex)
+            val previewPainter = if (LocalInspectionMode.current) {
+                painterResource(activeCfg.illustrationRes)
+            } else null
+
+            HisabStaggeredReveal(index = 1) {
+                HisabCard(
+                    modifier = Modifier.testTag("settings_experience_profile_card"),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            HisabText(
+                                text = s.profileSettingsSectionTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = extra.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            HisabText(
+                                text = "${s.profileCurrentLabel}: ${activeCfg.title(s)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeAccent,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = activeAccent.copy(alpha = 0.14f),
+                        ) {
+                            HisabText(
+                                text = activeCfg.badgeLabel(s),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Active profile summary banner
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(extra.subtleSurface)
+                            .border(1.dp, activeAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                            .padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(78.dp)
+                                .aspectRatio(4f / 3f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0B1526)),
+                        ) {
+                            AsyncImage(
+                                model = activeCfg.illustrationRes,
+                                contentDescription = activeCfg.title(s),
+                                placeholder = previewPainter,
+                                error = previewPainter,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            HisabText(
+                                text = activeCfg.title(s),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = extra.textPrimary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            HisabText(
+                                text = activeCfg.shortDescription(s),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.textSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Compact thumbnail switcher for all 3 profiles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ExperienceProfileCatalog.all.forEach { cfg ->
+                            ProfileThumbnailCard(
+                                config = cfg,
+                                strings = s,
+                                active = cfg.profile == state.prefs.experienceProfile,
+                                onClick = { previewCandidateProfile = cfg.profile },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        HisabSecondaryButton(
+                            text = s.profilePreviewAction,
+                            icon = Icons.Outlined.Visibility,
+                            onClick = { previewCandidateProfile = state.prefs.experienceProfile },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("settings_preview_experience_button"),
+                        )
+                        HisabPrimaryButton(
+                            text = s.profileChangeAction,
+                            onClick = {
+                                val nextProfile = when (state.prefs.experienceProfile) {
+                                    ExperienceProfile.STUDENT -> ExperienceProfile.PERSONAL
+                                    ExperienceProfile.PERSONAL -> ExperienceProfile.PROFESSIONAL
+                                    ExperienceProfile.PROFESSIONAL -> ExperienceProfile.STUDENT
+                                }
+                                previewCandidateProfile = nextProfile
+                            },
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .testTag("settings_change_experience_button"),
+                        )
+                    }
+                }
+            }
+        }
+
         // Language, Currency, Appearance & Reduced Motion
         item {
-            HisabStaggeredReveal(index = 1) {
+            HisabStaggeredReveal(index = 2) {
             HisabCard(modifier = Modifier.animateContentSize(HisabMotion.intSizeTween(reduced))) {
                 ExpandableSettingsHeader(
                     title = s.appearance,
@@ -340,7 +505,7 @@ fun SettingsScreen(
                                     onClick = { onAccentChange(preset) },
                                     label = {
                                         HisabText(
-                                            text = preset.name.lowercase().replace("_", " ").replaceFirstChar { it.uppercase() },
+                                            text = s.formatAccentPreset(preset.key),
                                             style = MaterialTheme.typography.labelMedium,
                                         )
                                     },
@@ -600,7 +765,7 @@ fun SettingsScreen(
                                         Spacer(Modifier.width(10.dp))
                                         Column {
                                             HisabText(acc.name, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
-                                            HisabText(acc.accountType.replace("_", " "), style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                                            HisabText(s.formatAccountType(acc.accountType), style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
                                         }
                                     }
                                     MoneyText(
@@ -654,7 +819,7 @@ fun SettingsScreen(
                                     val json = onExportJsonBackup()
                                     val intent = Intent(Intent.ACTION_SEND).apply {
                                         type = "application/json"
-                                        putExtra(Intent.EXTRA_SUBJECT, "Hisab-হিসাব Backup")
+                                        putExtra(Intent.EXTRA_SUBJECT, s.emailSubjectBackup)
                                         putExtra(Intent.EXTRA_TEXT, json)
                                     }
                                     context.startActivity(Intent.createChooser(intent, s.exportJsonBackup))
@@ -750,6 +915,21 @@ fun SettingsScreen(
                     HisabAuthManager.signOut(credentialManager)
                     onSignOutComplete()
                 }
+            },
+        )
+    }
+
+    previewCandidateProfile?.let { initialCandidate ->
+        ProfileSwitchPreviewSheet(
+            currentProfile = state.prefs.experienceProfile,
+            initialCandidate = initialCandidate,
+            categories = state.categories,
+            isBangla = state.prefs.language == AppLanguage.BN,
+            strings = s,
+            onDismiss = { previewCandidateProfile = null },
+            onConfirmSwitch = { chosen ->
+                previewCandidateProfile = null
+                onChangeExperienceProfile(chosen)
             },
         )
     }

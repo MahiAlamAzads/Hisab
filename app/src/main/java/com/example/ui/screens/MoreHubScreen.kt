@@ -49,6 +49,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.MoneyMath
+import com.example.core.MoreToolId
 import com.example.ui.HisabUiState
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
@@ -99,14 +100,50 @@ fun MoreHubScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        // Editorial Screen Title
+        // Editorial Screen Title + Active Experience Profile Pill
         item {
+            val profileCfg = state.profileConfig
+            val profileAccent = Color(profileCfg.accentHex)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                HisabText(
-                    text = s.moreHubTitle,
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = extra.textPrimary,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HisabText(
+                        text = s.moreHubTitle,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = extra.textPrimary,
+                    )
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = RoundedCornerShape(12.dp),
+                        color = profileAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, profileAccent.copy(alpha = 0.36f)),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("more_active_profile_chip"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(profileCfg.iconRes),
+                                contentDescription = null,
+                                tint = profileAccent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            HisabText(
+                                text = profileCfg.title(s),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = profileAccent,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
                 HisabText(
                     text = s.moreHubSubtitle,
                     style = MaterialTheme.typography.bodySmall,
@@ -227,17 +264,6 @@ fun MoreHubScreen(
                 )
                 HisabCard(contentPadding = 0.dp) {
                     Column {
-                        MoreDestinationRow(
-                            title = s.navPlan,
-                            subtitle = s.planAndBudgetsDesc,
-                            iconRes = R.drawable.ic_tool_budget,
-                            iconTint = extra.primary,
-                            iconBg = extra.primarySoft,
-                            badge = if (state.budgets.isNotEmpty()) "${state.budgets.size}" else null,
-                            onClick = { onOpenPlan(0) },
-                            testTag = "more_item_plan",
-                        )
-                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
                         val dueItems = HisabDueCalculator.buildDueItems(
                             bills = state.bills,
                             debts = state.debts,
@@ -245,54 +271,74 @@ fun MoreHubScreen(
                             accountBalances = state.accountBalances,
                         )
                         val overdueCount = dueItems.count { it.urgency == DueUrgency.OVERDUE }
-                        MoreDestinationRow(
-                            title = s.duesAndDebtsTitle,
-                            subtitle = if (overdueCount > 0) {
-                                val ovNum = if (bnDigits) MoneyMath.toBanglaDigits("$overdueCount") else "$overdueCount"
-                                "$ovNum ${s.overdue} · ${s.duesAndDebtsDesc}"
-                            } else s.duesAndDebtsDesc,
-                            iconRes = R.drawable.ic_tool_debts,
-                            iconTint = if (overdueCount > 0) extra.expense else extra.primary,
-                            iconBg = if (overdueCount > 0) extra.expenseSoft else extra.primarySoft,
-                            badge = if (dueItems.isNotEmpty()) {
-                                if (bnDigits) MoneyMath.toBanglaDigits("${dueItems.size}") else "${dueItems.size}"
-                            } else null,
-                            badgeUrgent = overdueCount > 0,
-                            onClick = { onOpenPlan(2) },
-                            testTag = "more_item_dues",
-                        )
-                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
-                        MoreDestinationRow(
-                            title = s.recurringPaymentsTitle,
-                            subtitle = s.recurringPaymentsDesc,
-                            iconRes = R.drawable.ic_tool_bills,
-                            iconTint = extra.warning,
-                            iconBg = extra.warningSoft,
-                            badge = if (state.bills.isNotEmpty()) "${state.bills.size}" else null,
-                            onClick = onOpenRecurring,
-                            testTag = "more_item_recurring",
-                        )
-                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
-                        MoreDestinationRow(
-                            title = s.navJournal,
-                            subtitle = s.journalDesc,
-                            iconRes = R.drawable.ic_tool_journal,
-                            iconTint = extra.transfer,
-                            iconBg = extra.transferSoft,
-                            badge = if (state.journal.isNotEmpty()) "${state.journal.size}" else null,
-                            onClick = onOpenJournal,
-                            testTag = "more_item_journal",
-                        )
-                        HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
-                        MoreDestinationRow(
-                            title = s.sharedSettlement,
-                            subtitle = s.sharedExpensesDesc,
-                            iconRes = R.drawable.ic_tool_splitter,
-                            iconTint = extra.income,
-                            iconBg = extra.incomeSoft,
-                            onClick = onOpenSharedSplitter,
-                            testTag = "more_item_splitter",
-                        )
+                        val orderedTools = state.profileConfig.moreToolOrder
+                            .filter { it in listOf(MoreToolId.PLAN_BUDGETS, MoreToolId.DUES_DEBTS, MoreToolId.RECURRING, MoreToolId.JOURNAL, MoreToolId.SPLITTER) }
+                            .ifEmpty {
+                                listOf(MoreToolId.PLAN_BUDGETS, MoreToolId.DUES_DEBTS, MoreToolId.RECURRING, MoreToolId.JOURNAL, MoreToolId.SPLITTER)
+                            }
+                        orderedTools.forEachIndexed { idx, tool ->
+                            if (idx > 0) {
+                                HorizontalDivider(color = extra.border.copy(alpha = 0.55f), modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                            when (tool) {
+                                MoreToolId.PLAN_BUDGETS -> MoreDestinationRow(
+                                    title = s.navPlan,
+                                    subtitle = s.planAndBudgetsDesc,
+                                    iconRes = R.drawable.ic_tool_budget,
+                                    iconTint = extra.primary,
+                                    iconBg = extra.primarySoft,
+                                    badge = if (state.budgets.isNotEmpty()) "${state.budgets.size}" else null,
+                                    onClick = { onOpenPlan(state.profileConfig.recommendedPlanTab.let { if (it == 3) 3 else 0 }) },
+                                    testTag = "more_item_plan",
+                                )
+                                MoreToolId.DUES_DEBTS -> MoreDestinationRow(
+                                    title = s.duesAndDebtsTitle,
+                                    subtitle = if (overdueCount > 0) {
+                                        val ovNum = if (bnDigits) MoneyMath.toBanglaDigits("$overdueCount") else "$overdueCount"
+                                        "$ovNum ${s.overdue} · ${s.duesAndDebtsDesc}"
+                                    } else s.duesAndDebtsDesc,
+                                    iconRes = R.drawable.ic_tool_debts,
+                                    iconTint = if (overdueCount > 0) extra.expense else extra.primary,
+                                    iconBg = if (overdueCount > 0) extra.expenseSoft else extra.primarySoft,
+                                    badge = if (dueItems.isNotEmpty()) {
+                                        if (bnDigits) MoneyMath.toBanglaDigits("${dueItems.size}") else "${dueItems.size}"
+                                    } else null,
+                                    badgeUrgent = overdueCount > 0,
+                                    onClick = { onOpenPlan(2) },
+                                    testTag = "more_item_dues",
+                                )
+                                MoreToolId.RECURRING -> MoreDestinationRow(
+                                    title = s.recurringPaymentsTitle,
+                                    subtitle = s.recurringPaymentsDesc,
+                                    iconRes = R.drawable.ic_tool_bills,
+                                    iconTint = extra.warning,
+                                    iconBg = extra.warningSoft,
+                                    badge = if (state.bills.isNotEmpty()) "${state.bills.size}" else null,
+                                    onClick = onOpenRecurring,
+                                    testTag = "more_item_recurring",
+                                )
+                                MoreToolId.JOURNAL -> MoreDestinationRow(
+                                    title = s.navJournal,
+                                    subtitle = s.journalDesc,
+                                    iconRes = R.drawable.ic_tool_journal,
+                                    iconTint = extra.transfer,
+                                    iconBg = extra.transferSoft,
+                                    badge = if (state.journal.isNotEmpty()) "${state.journal.size}" else null,
+                                    onClick = onOpenJournal,
+                                    testTag = "more_item_journal",
+                                )
+                                MoreToolId.SPLITTER -> MoreDestinationRow(
+                                    title = s.sharedSettlement,
+                                    subtitle = s.sharedExpensesDesc,
+                                    iconRes = R.drawable.ic_tool_splitter,
+                                    iconTint = extra.income,
+                                    iconBg = extra.incomeSoft,
+                                    onClick = onOpenSharedSplitter,
+                                    testTag = "more_item_splitter",
+                                )
+                                else -> Unit
+                            }
+                        }
                     }
                 }
             }

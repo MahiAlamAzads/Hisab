@@ -382,8 +382,7 @@ fun RewardsCenterSection(
                         }
                         Spacer(Modifier.height(4.dp))
                         HisabText(
-                            text = if (isBn) "সংগ্রহ আনলক অগ্রগতি: $totalUnlocked / $totalItems"
-                            else "Collection Unlocked: $totalUnlocked / $totalItems",
+                            text = s.formatCollectionUnlocked(totalUnlocked, totalItems, state.prefs.useBanglaDigits),
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.92f),
                             fontWeight = FontWeight.SemiBold,
@@ -427,19 +426,21 @@ fun RewardsCenterSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val bnDig = state.prefs.useBanglaDigits
+                fun fmtCount(n: Int): String = if (bnDig) com.example.core.MoneyMath.toBanglaDigits("$n") else "$n"
                 HeroCounterTile(
                     label = s.tabThemes,
-                    value = "${unlockedThemes.size}/${allThemes.size}",
+                    value = "${fmtCount(unlockedThemes.size)}/${fmtCount(allThemes.size)}",
                     modifier = Modifier.weight(1f),
                 )
                 HeroCounterTile(
                     label = s.tabFonts,
-                    value = "${unlockedFonts.size}/${allFonts.size}",
+                    value = "${fmtCount(unlockedFonts.size)}/${fmtCount(allFonts.size)}",
                     modifier = Modifier.weight(1f),
                 )
                 HeroCounterTile(
                     label = s.rewardHistoryTitle,
-                    value = "${state.prefs.rewardHistory.size}",
+                    value = fmtCount(state.prefs.rewardHistory.size),
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -467,7 +468,7 @@ fun RewardsCenterSection(
         // 2. Smooth Pill Glide Filter Bar: All | Themes | Fonts
         HisabPillGlideGroup(
             options = listOf(
-                RewardsFilter.ALL to if (isBn) "সব" else "All",
+                RewardsFilter.ALL to s.all,
                 RewardsFilter.THEMES to s.tabThemes,
                 RewardsFilter.FONTS to s.tabFonts,
             ),

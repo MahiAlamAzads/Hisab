@@ -150,7 +150,7 @@ internal fun AddAccountDialog(
                         FilterChip(
                             selected = type == t,
                             onClick = { type = t },
-                            label = { HisabText(t, style = MaterialTheme.typography.labelMedium) },
+                            label = { HisabText(strings.formatAccountType(t), style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
@@ -235,7 +235,7 @@ internal fun CsvImportDialog(
                     value = csvText,
                     onValueChange = { csvText = it },
                     label = { HisabText(s.pasteCsvRows, style = MaterialTheme.typography.bodySmall) },
-                    placeholder = { HisabText("Date,Type,Amount,Currency,Category,Description,Merchant", style = MaterialTheme.typography.bodySmall) },
+                    placeholder = { HisabText(s.csvFormatPlaceholder, style = MaterialTheme.typography.bodySmall) },
                     minLines = 4,
                     modifier = Modifier.fillMaxWidth(),
                 )

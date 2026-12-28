@@ -3,7 +3,13 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -22,6 +28,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.material.icons.Icons
@@ -257,13 +265,49 @@ fun HisabBudgetProgressBar(
         label = "budget_bg",
     )
 
+    val barSheen = if (reduced || clamped <= 0.06f) {
+        -1f
+    } else {
+        val inf = rememberInfiniteTransition(label = "budget_bar_sheen")
+        val p by inf.animateFloat(
+            initialValue = -0.35f,
+            targetValue = 1.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "budget_sheen_pos",
+        )
+        p
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
         LinearProgressIndicator(
             progress = { animated },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
-                .clip(RoundedCornerShape(4.dp)),
+                .clip(RoundedCornerShape(4.dp))
+                .drawWithContent {
+                    drawContent()
+                    if (!reduced && animated > 0.06f && barSheen in -0.1f..animated) {
+                        val filledWidth = size.width * animated
+                        val cx = size.width * barSheen
+                        val band = (size.width * 0.16f).coerceAtLeast(24f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.28f),
+                                    Color.Transparent,
+                                ),
+                                startX = cx - band,
+                                endX = cx + band,
+                            ),
+                            size = androidx.compose.ui.geometry.Size(filledWidth, size.height),
+                        )
+                    }
+                },
             color = statusColor,
             trackColor = extra.subtleSurface,
         )
