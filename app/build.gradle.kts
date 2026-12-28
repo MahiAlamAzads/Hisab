@@ -16,8 +16,8 @@ android {
     applicationId = "com.edgarworks.hisab"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = providers.gradleProperty("hisabVersionCode").orNull?.toIntOrNull() ?: 1
+    versionName = providers.gradleProperty("hisabVersionName").orNull?.takeIf { it.isNotBlank() } ?: "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
