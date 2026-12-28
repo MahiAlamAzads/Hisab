@@ -41,16 +41,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.core.ExpenseShareEntry
 import com.example.core.MoneyMath
 import com.example.core.SharedExpense
 import com.example.core.SmartSettlementEngine
+import com.example.data.local.SharedGroupEntity
+import com.example.data.local.SharedGroupMemberEntity
 import com.example.ui.HisabUiState
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabIconActionButton
+import com.example.ui.components.HisabPillGlideGroup
 import com.example.ui.components.HisabPrimaryButton
 import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabText
 import com.example.ui.components.MoneyText
+import com.example.ui.components.SharedGroupsWorkspace
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
@@ -62,6 +67,13 @@ import java.util.UUID
 fun SharedSplitterScreen(
     state: HisabUiState,
     onBack: () -> Unit,
+    onCreateGroup: (name: String, isTwoPerson: Boolean, otherNames: List<String>, linkedFriendUids: Map<String, Pair<String, String>>) -> Unit = { _, _, _, _ -> },
+    onAddGroupMember: (group: SharedGroupEntity, displayName: String, uid: String?, hisabId: String) -> Unit = { _, _, _, _ -> },
+    onRemoveGroupMember: (group: SharedGroupEntity, member: SharedGroupMemberEntity) -> Unit = { _, _ -> },
+    onAddGroupExpense: (group: SharedGroupEntity, title: String, paidBy: SharedGroupMemberEntity, amountMinor: Long, splitMode: String, shares: List<ExpenseShareEntry>, notes: String) -> Unit = { _, _, _, _, _, _, _ -> },
+    onDeleteGroupExpense: (expenseId: String) -> Unit = {},
+    onRecordSettlement: (group: SharedGroupEntity, fromMember: SharedGroupMemberEntity, toMember: SharedGroupMemberEntity, amountMinor: Long, note: String) -> Unit = { _, _, _, _, _ -> },
+    onAddBalanceAdjustment: (group: SharedGroupEntity, member: SharedGroupMemberEntity, deltaMinor: Long, reason: String) -> Unit = { _, _, _, _ -> },
 ) {
     BackHandler(onBack = onBack)
 
@@ -71,6 +83,7 @@ fun SharedSplitterScreen(
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
 
+    var activeTab by remember { mutableStateOf(0) } // 0 = Quick Split, 1 = Persistent Groups
     var membersText by remember { mutableStateOf("") }
     val members = remember(membersText) {
         membersText.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -121,6 +134,30 @@ fun SharedSplitterScreen(
                 }
             }
         }
+
+        item {
+            HisabPillGlideGroup(
+                options = listOf(0 to s.splitterTabQuick, 1 to s.splitterTabGroups),
+                selected = activeTab,
+                onSelect = { activeTab = it },
+                modifier = Modifier.testTag("splitter_mode_tabs"),
+            )
+        }
+
+        if (activeTab == 1) {
+            item(key = "persistent_groups_workspace") {
+                SharedGroupsWorkspace(
+                    state = state,
+                    onCreateGroup = onCreateGroup,
+                    onAddGroupMember = onAddGroupMember,
+                    onRemoveGroupMember = onRemoveGroupMember,
+                    onAddGroupExpense = onAddGroupExpense,
+                    onDeleteGroupExpense = onDeleteGroupExpense,
+                    onRecordSettlement = onRecordSettlement,
+                    onAddBalanceAdjustment = onAddBalanceAdjustment,
+                )
+            }
+        } else {
 
         item {
             HisabStaggeredReveal(index = 0) {
@@ -208,7 +245,7 @@ fun SharedSplitterScreen(
                             id = UUID.randomUUID().toString(),
                             title = title.trim().ifBlank { s.sharedExpenseDefaultTitle },
                             paidBy = payer,
-                            amountMinor = minor!!,
+                            amountMinor = minor,
                             participants = members,
                         )
                         amountText = ""
@@ -225,7 +262,7 @@ fun SharedSplitterScreen(
         if (expenses.isEmpty()) {
             item(key = "splitter_empty_hint") {
                 HisabStaggeredReveal(index = 1) {
-                    HisabCard {
+                    HisabCard(modifier = Modifier.testTag("splitter_empty_hint")) {
                         HisabText(
                             text = s.splitterEmptyHint,
                             style = MaterialTheme.typography.bodySmall,
@@ -309,6 +346,7 @@ fun SharedSplitterScreen(
                     }
                 }
             }
+        }
         }
     }
 }

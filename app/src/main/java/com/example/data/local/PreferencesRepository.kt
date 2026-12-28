@@ -3,11 +3,13 @@ package com.example.data.local
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.ExperienceProfile
+import com.example.core.FinancialPeriodEngine
 import com.example.i18n.AppLanguage
 import com.example.monetization.RewardHistoryCodec
 import com.example.monetization.RewardHistoryEntry
@@ -51,6 +53,15 @@ data class UserPreferences(
     val favoriteIds: Set<String> = emptySet(),
     val experienceProfile: ExperienceProfile = ExperienceProfile.PERSONAL,
     val experienceProfileUpdatedAt: Long = 0L,
+    val firstTrackingDateMillis: Long = 0L,
+    val budgetCycleStartDay: Int = 1,
+    val displayName: String = "",
+    val customAvatarDataUri: String = "",
+    val hisabId: String = "",
+    val monitoringEnabled: Boolean = false,
+    val notifyBillsEnabled: Boolean = true,
+    val notifyBudgetAlertsEnabled: Boolean = true,
+    val notifySocialMonitoringEnabled: Boolean = true,
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
     fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
@@ -83,6 +94,15 @@ class PreferencesRepository(private val context: Context) {
         val FAVORITE_IDS = stringSetPreferencesKey("favorite_ids")
         val EXPERIENCE_PROFILE = stringPreferencesKey("experience_profile")
         val EXPERIENCE_PROFILE_UPDATED_AT = longPreferencesKey("experience_profile_updated_at")
+        val FIRST_TRACKING_DATE = longPreferencesKey("first_tracking_date_millis")
+        val BUDGET_CYCLE_START_DAY = intPreferencesKey("budget_cycle_start_day")
+        val DISPLAY_NAME = stringPreferencesKey("display_name")
+        val CUSTOM_AVATAR_DATA_URI = stringPreferencesKey("custom_avatar_data_uri")
+        val HISAB_ID = stringPreferencesKey("hisab_id")
+        val MONITORING_ENABLED = booleanPreferencesKey("monitoring_enabled")
+        val NOTIFY_BILLS = booleanPreferencesKey("notify_bills")
+        val NOTIFY_BUDGETS = booleanPreferencesKey("notify_budgets")
+        val NOTIFY_SOCIAL = booleanPreferencesKey("notify_social")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
@@ -128,6 +148,15 @@ class PreferencesRepository(private val context: Context) {
             favoriteIds = prefs[Keys.FAVORITE_IDS] ?: emptySet(),
             experienceProfile = ExperienceProfile.fromKey(prefs[Keys.EXPERIENCE_PROFILE]),
             experienceProfileUpdatedAt = prefs[Keys.EXPERIENCE_PROFILE_UPDATED_AT] ?: 0L,
+            firstTrackingDateMillis = prefs[Keys.FIRST_TRACKING_DATE] ?: 0L,
+            budgetCycleStartDay = FinancialPeriodEngine.sanitizePaydayDay(prefs[Keys.BUDGET_CYCLE_START_DAY] ?: 1),
+            displayName = prefs[Keys.DISPLAY_NAME] ?: "",
+            customAvatarDataUri = prefs[Keys.CUSTOM_AVATAR_DATA_URI] ?: "",
+            hisabId = prefs[Keys.HISAB_ID] ?: "",
+            monitoringEnabled = prefs[Keys.MONITORING_ENABLED] ?: false,
+            notifyBillsEnabled = prefs[Keys.NOTIFY_BILLS] ?: true,
+            notifyBudgetAlertsEnabled = prefs[Keys.NOTIFY_BUDGETS] ?: true,
+            notifySocialMonitoringEnabled = prefs[Keys.NOTIFY_SOCIAL] ?: true,
         )
     }
 
@@ -349,6 +378,51 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setGuestMode(enabled: Boolean) {
         context.hisabPrefsStore.edit { it[Keys.GUEST_MODE] = enabled }
+    }
+
+    suspend fun ensureFirstTrackingDateInitialized(candidateMillis: Long) {
+        if (candidateMillis <= 0L) return
+        context.hisabPrefsStore.edit { prefs ->
+            val current = prefs[Keys.FIRST_TRACKING_DATE] ?: 0L
+            if (current <= 0L || candidateMillis < current) {
+                prefs[Keys.FIRST_TRACKING_DATE] = candidateMillis
+            }
+        }
+    }
+
+    suspend fun resetFirstTrackingDateTo(nowMillis: Long) {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs[Keys.FIRST_TRACKING_DATE] = nowMillis
+        }
+    }
+
+    suspend fun setBudgetCycleStartDay(day: Int) {
+        val safe = FinancialPeriodEngine.sanitizePaydayDay(day)
+        context.hisabPrefsStore.edit { it[Keys.BUDGET_CYCLE_START_DAY] = safe }
+    }
+
+    suspend fun setDisplayName(name: String) {
+        context.hisabPrefsStore.edit { it[Keys.DISPLAY_NAME] = name.trim().take(60) }
+    }
+
+    suspend fun setCustomAvatarDataUri(dataUri: String) {
+        context.hisabPrefsStore.edit { it[Keys.CUSTOM_AVATAR_DATA_URI] = dataUri }
+    }
+
+    suspend fun setHisabId(id: String) {
+        context.hisabPrefsStore.edit { it[Keys.HISAB_ID] = id.trim().uppercase() }
+    }
+
+    suspend fun setMonitoringEnabled(enabled: Boolean) {
+        context.hisabPrefsStore.edit { it[Keys.MONITORING_ENABLED] = enabled }
+    }
+
+    suspend fun setNotificationsConfig(bills: Boolean, budgets: Boolean, social: Boolean) {
+        context.hisabPrefsStore.edit {
+            it[Keys.NOTIFY_BILLS] = bills
+            it[Keys.NOTIFY_BUDGETS] = budgets
+            it[Keys.NOTIFY_SOCIAL] = social
+        }
     }
 
     suspend fun setPin(pin: String) {

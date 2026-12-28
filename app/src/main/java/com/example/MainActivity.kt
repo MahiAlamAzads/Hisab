@@ -1,11 +1,19 @@
 package com.example
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -129,11 +137,14 @@ import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.components.ProfileTransitionOverlay
 import com.example.ui.theme.ThemeMode
 import com.example.ui.theme.ThemeTransitionOverlay
+import com.example.core.GreetingEngine
+import com.example.core.configureAppCheck
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.TimeZone
 
 internal enum class HisabTab(
     val route: String,
@@ -168,6 +179,7 @@ private enum class RootStage {
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val vm: HisabViewModel = viewModel(factory = HisabViewModel.provideFactory(this))
@@ -224,6 +236,40 @@ private fun HisabRoot(
     }
     SideEffect {
         onThemeEdgeToEdge(effectiveDark)
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                vm.refreshClock()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                vm.refreshClock()
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_TIME_CHANGED)
+            addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            addAction(Intent.ACTION_DATE_CHANGED)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    LaunchedEffect(state.timeZoneId, state.clockNowMillis) {
+        val tz = TimeZone.getTimeZone(state.timeZoneId)
+        val waitMs = GreetingEngine.millisUntilNextBoundary(state.clockNowMillis, tz)
+        delay(waitMs)
+        vm.refreshClock()
     }
 
     DisposableEffect(Unit) {
@@ -492,6 +538,28 @@ private fun HisabRoot(
                                             onOpenThemes = { moreSubRoute = MoreSubRoute.THEMES },
                                             onOpenRewards = { moreSubRoute = MoreSubRoute.REWARDS },
                                             onChangeExperienceProfile = vm::setExperienceProfile,
+                                            onUpdateDisplayName = vm::updateDisplayName,
+                                            onPickProfilePhotoUri = { uri -> vm.updateProfilePhoto(context, uri) },
+                                            onRemoveProfilePhoto = vm::removeProfilePhoto,
+                                            onClaimHisabId = vm::ensureHisabIdClaimed,
+                                            onRefreshSocial = vm::refreshSocialState,
+                                            onLookupByHisabId = vm::lookupFriendByHisabId,
+                                            onSendFriendRequest = vm::sendFriendRequest,
+                                            onRespondFriendRequest = vm::respondFriendRequest,
+                                            onCancelFriendRequest = vm::cancelFriendRequest,
+                                            onUnfriend = vm::unfriend,
+                                            onBlockUser = vm::blockUser,
+                                            onUnblockUser = vm::unblockUser,
+                                            onToggleMonitoringEnabled = vm::setMonitoringEnabled,
+                                            onSendMonitoringRequest = vm::sendMonitoringRequest,
+                                            onApproveMonitoringRequest = vm::approveMonitoringRequest,
+                                            onRejectMonitoringRequest = vm::rejectMonitoringRequest,
+                                            onRevokeGrant = vm::revokeGrant,
+                                            onOpenSharedView = vm::openPermittedSharedView,
+                                            onCloseSharedView = vm::closePermittedSharedView,
+                                            onBudgetCycleStartDayChange = vm::setBudgetCycleStartDay,
+                                            onZeroBasedChange = vm::setZeroBased,
+                                            onNotificationsConfigChange = vm::setNotificationsConfig,
                                         )
                                         MoreSubRoute.THEMES -> ThemeStudioScreen(
                                             state = state,
@@ -521,6 +589,13 @@ private fun HisabRoot(
                                         MoreSubRoute.SPLITTER -> SharedSplitterScreen(
                                             state = state,
                                             onBack = { moreSubRoute = MoreSubRoute.NONE },
+                                            onCreateGroup = vm::createSharedGroup,
+                                            onAddGroupMember = vm::addSharedGroupMember,
+                                            onRemoveGroupMember = vm::removeSharedGroupMember,
+                                            onAddGroupExpense = vm::addSharedGroupExpense,
+                                            onDeleteGroupExpense = vm::deleteSharedGroupExpense,
+                                            onRecordSettlement = vm::recordSharedSettlement,
+                                            onAddBalanceAdjustment = vm::addSharedBalanceAdjustment,
                                         )
                                         MoreSubRoute.ACCOUNTS -> AccountsScreen(
                                             state = state,
@@ -534,6 +609,7 @@ private fun HisabRoot(
                                             onToggleZeroBased = vm::setZeroBased,
                                             onSaveBudget = vm::saveBudget,
                                             onDeleteBudget = vm::deleteBudget,
+                                            onAnalyzeBudgets = vm::analyzeBudgetsWithAi,
                                             onSaveBill = vm::saveBill,
                                             onMarkBillPaid = vm::markBillPaid,
                                             onDeleteBill = vm::deleteBill,

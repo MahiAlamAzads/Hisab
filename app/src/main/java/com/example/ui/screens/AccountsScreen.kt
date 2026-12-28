@@ -309,6 +309,8 @@ fun AccountsScreen(
         AddAccountDialog(
             strings = s,
             defaultCurrency = cur,
+            existingAccounts = state.accounts,
+            useBanglaDigits = bnDigits,
             onDismiss = { showAddDialog = false },
             onSaveAccount = onSaveAccount,
         )

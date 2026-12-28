@@ -1,6 +1,7 @@
 package com.example.core
 
 import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.abs
 
 data class SafeToSpendBreakdown(
@@ -10,6 +11,14 @@ data class SafeToSpendBreakdown(
     val remainingBudgetMinor: Long?,
     val daysRemaining: Int,
     val safePerDayMinor: Long,
+    val basicSafePerDayMinor: Long = safePerDayMinor,
+    val adjustedSafePerDayMinor: Long = safePerDayMinor,
+    val basicPoolMinor: Long = remainingBudgetMinor ?: liquidBalanceMinor,
+    val adjustedPoolMinor: Long = (remainingBudgetMinor ?: liquidBalanceMinor) - upcomingBillsMinor - savingsReserveMinor,
+    val onTrack: Boolean = true,
+    val activeBudgetName: String? = null,
+    val upcomingBillsCount: Int = 0,
+    val totalDaysInPeriod: Int = daysRemaining,
 )
 
 object SafeToSpendEngine {
@@ -19,26 +28,50 @@ object SafeToSpendEngine {
         savingsReserveMinor: Long,
         overallBudgetRemainingMinor: Long?,
         nowMillis: Long = System.currentTimeMillis(),
+        daysRemainingOverride: Int? = null,
+        totalDaysOverride: Int? = null,
+        activeBudgetName: String? = null,
+        upcomingBillsCount: Int = 0,
+        onTrack: Boolean = true,
+        timeZone: TimeZone = TimeZone.getDefault(),
     ): SafeToSpendBreakdown {
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
         val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
-        val daysRemaining = (maxDay - dayOfMonth + 1).coerceAtLeast(1)
+        val daysRemaining = (daysRemainingOverride ?: (maxDay - dayOfMonth + 1)).coerceAtLeast(1)
+        val totalDays = (totalDaysOverride ?: maxDay).coerceAtLeast(daysRemaining)
+
+        val basicPool = overallBudgetRemainingMinor ?: liquidBalanceMinor
+        val basicSafePerDay = if (basicPool > 0L) basicPool / daysRemaining else 0L
 
         val cashAfterCommitments = liquidBalanceMinor - upcomingBillsMinor - savingsReserveMinor
-        val pool = if (overallBudgetRemainingMinor != null) {
-            minOf(cashAfterCommitments, overallBudgetRemainingMinor)
+        val adjustedPool = if (overallBudgetRemainingMinor != null) {
+            val budgetAfterBills = overallBudgetRemainingMinor - upcomingBillsMinor
+            if (liquidBalanceMinor > 0L) {
+                minOf(cashAfterCommitments, budgetAfterBills)
+            } else {
+                budgetAfterBills - savingsReserveMinor
+            }
         } else {
             cashAfterCommitments
         }
-        val safePerDay = if (pool > 0L) pool / daysRemaining else 0L
+        val adjustedSafePerDay = if (adjustedPool > 0L) adjustedPool / daysRemaining else 0L
+
         return SafeToSpendBreakdown(
             liquidBalanceMinor = liquidBalanceMinor,
             upcomingBillsMinor = upcomingBillsMinor,
             savingsReserveMinor = savingsReserveMinor,
             remainingBudgetMinor = overallBudgetRemainingMinor,
             daysRemaining = daysRemaining,
-            safePerDayMinor = safePerDay,
+            safePerDayMinor = adjustedSafePerDay,
+            basicSafePerDayMinor = basicSafePerDay,
+            adjustedSafePerDayMinor = adjustedSafePerDay,
+            basicPoolMinor = basicPool,
+            adjustedPoolMinor = adjustedPool,
+            onTrack = onTrack,
+            activeBudgetName = activeBudgetName,
+            upcomingBillsCount = upcomingBillsCount,
+            totalDaysInPeriod = totalDays,
         )
     }
 }

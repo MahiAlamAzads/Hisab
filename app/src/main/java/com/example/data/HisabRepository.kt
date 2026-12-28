@@ -3,6 +3,7 @@ package com.example.data
 import com.example.core.CsvImportExport
 import com.example.core.CsvParsedRow
 import com.example.core.MoneyMath
+import com.example.core.MonthlyReportEngine
 import com.example.data.local.AccountEntity
 import com.example.data.local.BudgetEntity
 import com.example.data.local.CategoryEntity
@@ -10,12 +11,21 @@ import com.example.data.local.DebtEntity
 import com.example.data.local.DefaultSeedData
 import com.example.data.local.HisabDao
 import com.example.data.local.JournalEntryEntity
+import com.example.data.local.MonthlyReportSnapshotEntity
 import com.example.data.local.RecurringBillEntity
 import com.example.data.local.SavingsGoalEntity
+import com.example.data.local.SharedGroupAdjustmentEntity
+import com.example.data.local.SharedGroupEntity
+import com.example.data.local.SharedGroupExpenseEntity
+import com.example.data.local.SharedGroupMemberEntity
+import com.example.data.local.SharedGroupSettlementEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.UserPreferences
 import com.example.data.remote.FirestoreSyncRepository
 import com.example.data.remote.HisabAuthManager
+import com.example.data.remote.SharedGroupsRemoteRepository
+import com.example.i18n.EnglishStrings
+import com.example.i18n.HisabStrings
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 import org.json.JSONObject
@@ -24,6 +34,7 @@ import java.util.UUID
 class HisabRepository(
     private val dao: HisabDao,
     private val cloudSync: FirestoreSyncRepository,
+    private val sharedGroupsRemote: SharedGroupsRemoteRepository? = null,
 ) {
     val accounts: Flow<List<AccountEntity>> = dao.observeAccounts()
     val categories: Flow<List<CategoryEntity>> = dao.observeCategories()
@@ -33,12 +44,45 @@ class HisabRepository(
     val bills: Flow<List<RecurringBillEntity>> = dao.observeBills()
     val goals: Flow<List<SavingsGoalEntity>> = dao.observeGoals()
     val journal: Flow<List<JournalEntryEntity>> = dao.observeJournal()
+    val monthlySnapshots: Flow<List<MonthlyReportSnapshotEntity>> = dao.observeMonthlySnapshots()
+    val sharedGroups: Flow<List<SharedGroupEntity>> = dao.observeSharedGroups()
+    val sharedGroupMembers: Flow<List<SharedGroupMemberEntity>> = dao.observeAllSharedGroupMembers()
+    val sharedGroupExpenses: Flow<List<SharedGroupExpenseEntity>> = dao.observeAllSharedGroupExpenses()
+    val sharedGroupSettlements: Flow<List<SharedGroupSettlementEntity>> = dao.observeAllSharedGroupSettlements()
+    val sharedGroupAdjustments: Flow<List<SharedGroupAdjustmentEntity>> = dao.observeAllSharedGroupAdjustments()
 
-    suspend fun ensureSeeded(currency: String = "BDT", startingAccountType: String = "CASH") {
+    suspend fun syncMonthlySnapshots(snapshots: List<MonthlyReportSnapshotEntity>) {
+        if (snapshots.isEmpty()) return
+        val existingByKey = dao.getAllMonthlySnapshotsOnce().associateBy { it.monthKey }
+        val changed = snapshots.filter { candidate ->
+            MonthlyReportEngine.snapshotsDiffer(existingByKey[candidate.monthKey], candidate)
+        }
+        if (changed.isNotEmpty()) {
+            dao.upsertMonthlySnapshots(changed)
+        }
+    }
+
+    suspend fun ensureSeeded(
+        currency: String = "BDT",
+        startingAccountType: String = "CASH",
+        strings: HisabStrings = EnglishStrings,
+    ) {
         dao.seedDefaultsIfEmpty(
             categories = DefaultSeedData.defaultCategories(),
-            accounts = DefaultSeedData.defaultAccounts(currency, startingAccountType),
+            accounts = DefaultSeedData.defaultAccounts(currency, startingAccountType, strings),
         )
+        val extraStarting = DefaultSeedData.startingAccountFor(currency, startingAccountType, strings)
+        if (extraStarting != null) {
+            val existing = dao.getAllAccountsOnce()
+            val alreadyPresent = existing.any {
+                it.id == extraStarting.id ||
+                    (it.accountType.equals(extraStarting.accountType, ignoreCase = true) &&
+                        it.name.trim().equals(extraStarting.name.trim(), ignoreCase = true))
+            }
+            if (!alreadyPresent) {
+                dao.upsertAccount(extraStarting)
+            }
+        }
     }
 
     suspend fun saveAccount(account: AccountEntity) {
@@ -96,6 +140,79 @@ class HisabRepository(
     }
 
     suspend fun deleteJournal(id: String) = dao.deleteJournalById(id)
+
+    // Shared Expense Groups
+    suspend fun saveSharedGroup(group: SharedGroupEntity, initialMembers: List<SharedGroupMemberEntity>) {
+        val memberUids = initialMembers.mapNotNull { it.uid?.takeIf { u -> u.isNotBlank() } }.distinct()
+        val stamped = group.copy(
+            memberUidsCsv = memberUids.joinToString(","),
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+        dao.upsertSharedGroup(stamped)
+        if (initialMembers.isNotEmpty()) {
+            dao.upsertSharedGroupMembers(initialMembers)
+        }
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushGroup(stamped, memberUids)
+        }
+    }
+
+    suspend fun deleteSharedGroup(groupId: String) {
+        dao.deleteAdjustmentsByGroup(groupId)
+        dao.deleteSettlementsByGroup(groupId)
+        dao.deleteExpensesByGroup(groupId)
+        dao.deleteMembersByGroup(groupId)
+        dao.deleteSharedGroupById(groupId)
+    }
+
+    suspend fun saveSharedGroupMember(member: SharedGroupMemberEntity, group: SharedGroupEntity, allUids: List<String>) {
+        dao.upsertSharedGroupMember(member)
+        val stamped = group.copy(
+            memberUidsCsv = allUids.distinct().joinToString(","),
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+        dao.upsertSharedGroup(stamped)
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushGroup(stamped, allUids)
+        }
+    }
+
+    suspend fun removeSharedGroupMember(memberId: String, group: SharedGroupEntity, remainingUids: List<String>) {
+        dao.deleteSharedGroupMemberById(memberId)
+        val stamped = group.copy(
+            memberUidsCsv = remainingUids.distinct().joinToString(","),
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+        dao.upsertSharedGroup(stamped)
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushGroup(stamped, remainingUids)
+        }
+    }
+
+    suspend fun saveSharedGroupExpense(expense: SharedGroupExpenseEntity) {
+        dao.upsertSharedGroupExpense(expense)
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushExpense(expense)
+        }
+    }
+
+    suspend fun deleteSharedGroupExpense(expenseId: String) {
+        dao.deleteSharedGroupExpenseById(expenseId)
+    }
+
+    suspend fun saveSharedGroupSettlement(settlement: SharedGroupSettlementEntity) {
+        dao.upsertSharedGroupSettlement(settlement)
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushSettlement(settlement)
+        }
+    }
+
+    suspend fun appendSharedGroupAdjustment(adjustment: SharedGroupAdjustmentEntity) {
+        dao.upsertSharedGroupAdjustment(adjustment)
+        if (HisabAuthManager.currentUser != null) {
+            sharedGroupsRemote?.pushAdjustment(adjustment)
+        }
+    }
 
     suspend fun syncAllToCloud(prefs: UserPreferences, displayName: String?): Result<Int> {
         if (HisabAuthManager.currentUser == null) {

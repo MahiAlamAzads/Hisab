@@ -111,6 +111,74 @@ interface HisabDao {
     @Query("DELETE FROM journal_entries WHERE id = :id")
     suspend fun deleteJournalById(id: String)
 
+    // Monthly Report Snapshots (preserved permanently unless user explicitly deletes all data)
+    @Query("SELECT * FROM monthly_report_snapshots ORDER BY year DESC, monthIndex DESC")
+    fun observeMonthlySnapshots(): Flow<List<MonthlyReportSnapshotEntity>>
+
+    @Query("SELECT * FROM monthly_report_snapshots ORDER BY year DESC, monthIndex DESC")
+    suspend fun getAllMonthlySnapshotsOnce(): List<MonthlyReportSnapshotEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMonthlySnapshots(snapshots: List<MonthlyReportSnapshotEntity>)
+
+    // Shared Expense Groups (v4)
+    @Query("SELECT * FROM shared_groups ORDER BY updatedAtMillis DESC")
+    fun observeSharedGroups(): Flow<List<SharedGroupEntity>>
+
+    @Query("SELECT * FROM shared_groups ORDER BY updatedAtMillis DESC")
+    suspend fun getAllSharedGroupsOnce(): List<SharedGroupEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroup(group: SharedGroupEntity)
+
+    @Query("DELETE FROM shared_groups WHERE id = :groupId")
+    suspend fun deleteSharedGroupById(groupId: String)
+
+    @Query("SELECT * FROM shared_group_members ORDER BY joinedAtMillis ASC")
+    fun observeAllSharedGroupMembers(): Flow<List<SharedGroupMemberEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroupMember(member: SharedGroupMemberEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroupMembers(members: List<SharedGroupMemberEntity>)
+
+    @Query("DELETE FROM shared_group_members WHERE id = :memberId")
+    suspend fun deleteSharedGroupMemberById(memberId: String)
+
+    @Query("DELETE FROM shared_group_members WHERE groupId = :groupId")
+    suspend fun deleteMembersByGroup(groupId: String)
+
+    @Query("SELECT * FROM shared_group_expenses ORDER BY timestampMillis DESC")
+    fun observeAllSharedGroupExpenses(): Flow<List<SharedGroupExpenseEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroupExpense(expense: SharedGroupExpenseEntity)
+
+    @Query("DELETE FROM shared_group_expenses WHERE id = :expenseId")
+    suspend fun deleteSharedGroupExpenseById(expenseId: String)
+
+    @Query("DELETE FROM shared_group_expenses WHERE groupId = :groupId")
+    suspend fun deleteExpensesByGroup(groupId: String)
+
+    @Query("SELECT * FROM shared_group_settlements ORDER BY timestampMillis DESC")
+    fun observeAllSharedGroupSettlements(): Flow<List<SharedGroupSettlementEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroupSettlement(settlement: SharedGroupSettlementEntity)
+
+    @Query("DELETE FROM shared_group_settlements WHERE groupId = :groupId")
+    suspend fun deleteSettlementsByGroup(groupId: String)
+
+    @Query("SELECT * FROM shared_group_adjustments ORDER BY createdAtMillis DESC")
+    fun observeAllSharedGroupAdjustments(): Flow<List<SharedGroupAdjustmentEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSharedGroupAdjustment(adjustment: SharedGroupAdjustmentEntity)
+
+    @Query("DELETE FROM shared_group_adjustments WHERE groupId = :groupId")
+    suspend fun deleteAdjustmentsByGroup(groupId: String)
+
     // Reset all user tables on account deletion
     @Query("DELETE FROM transactions")
     suspend fun clearTransactions()
@@ -132,6 +200,24 @@ interface HisabDao {
 
     @Query("DELETE FROM journal_entries")
     suspend fun clearJournal()
+
+    @Query("DELETE FROM monthly_report_snapshots")
+    suspend fun clearMonthlySnapshots()
+
+    @Query("DELETE FROM shared_group_adjustments")
+    suspend fun clearSharedAdjustments()
+
+    @Query("DELETE FROM shared_group_settlements")
+    suspend fun clearSharedSettlements()
+
+    @Query("DELETE FROM shared_group_expenses")
+    suspend fun clearSharedExpenses()
+
+    @Query("DELETE FROM shared_group_members")
+    suspend fun clearSharedMembers()
+
+    @Query("DELETE FROM shared_groups")
+    suspend fun clearSharedGroups()
 
     @Transaction
     suspend fun seedDefaultsIfEmpty(
@@ -155,5 +241,11 @@ interface HisabDao {
         clearBills()
         clearGoals()
         clearJournal()
+        clearMonthlySnapshots()
+        clearSharedAdjustments()
+        clearSharedSettlements()
+        clearSharedExpenses()
+        clearSharedMembers()
+        clearSharedGroups()
     }
 }

@@ -20,6 +20,7 @@ interface HisabStrings {
     val greetingMorning: String
     val greetingAfternoon: String
     val greetingEvening: String
+    val greetingNight: String
     val notificationsTitle: String
     val noNotifications: String
     // Nav Tabs
@@ -531,6 +532,174 @@ interface HisabStrings {
     val profileWidgetRecent: String
     val profileNoGoalsTitle: String
     val profileNoGoalsCta: String
+    // Account Creation & Automatic Naming
+    val accountTypeLabel: String
+    val customAccountNameRequired: String
+    val accountNameDuplicateError: String
+    val customAccountPlaceholder: String
+    val autoNamedAccountHint: String
+    val clearField: String
+    // Smart Budget Planning, Daily Safe-to-Spend & AI Analysis
+    val budgetPeriodLabel: String
+    val budgetScopeLabel: String
+    val budgetOverallScope: String
+    val budgetStartDateLabel: String
+    val budgetEndDateLabel: String
+    val budgetTotalDaysLabel: String
+    val budgetDaysRemainingLabel: String
+    val budgetOnTrackLabel: String
+    val budgetWatchPaceLabel: String
+    val basicSafeToSpendLabel: String
+    val adjustedSafeToSpendLabel: String
+    val basicSafeFormulaNote: String
+    val adjustedSafeFormulaNote: String
+    val scheduledBillsInWindowLabel: String
+    val budgetNotesLabel: String
+    val budgetDetailsTitle: String
+    val editBudgetTitle: String
+    val budgetInvalidDatesError: String
+    val budgetAmountLabel: String
+    val totalBudgetLabel: String
+    val aiBudgetAssistantTitle: String
+    val aiBudgetAnalyzeCta: String
+    val aiBudgetRefreshCta: String
+    val aiBudgetConfidenceHigh: String
+    val aiBudgetConfidenceMedium: String
+    val aiBudgetConfidenceLow: String
+    val aiBudgetInsufficientHistoryNote: String
+    val aiBudgetStreamingLabel: String
+    val aiBudgetCategoryTipsTitle: String
+    val aiBudgetAlertsTitle: String
+    val aiBudgetExceedRiskTitle: String
+    val aiBudgetDailyGuidanceTitle: String
+    val aiBudgetEmptyPromptHint: String
+    val aiBudgetNoBudgetsHint: String
+    // Budget Payday & Financial Cycle
+    val budgetPreferencesTitle: String
+    val budgetCycleStartDayLabel: String
+    val budgetCycleStartDayDesc: String
+    val calendarReportsNote: String
+    val partialFirstMonthBadge: String
+    fun formatBudgetCycleDay(day: Int, useBanglaDigits: Boolean): String
+    // Monthly Reports, Comparisons & Permanent Snapshots
+    val monthlyReportHubTitle: String
+    val monthlyReportHubSubtitle: String
+    val avgDailySpendLabel: String
+    val highestCategoryLabel: String
+    val budgetVsActualLabel: String
+    val sharedPersonalShareLabel: String
+    val snapshotSavedBadge: String
+    val dailySpendingBarsTitle: String
+    val periodComparisonTitle: String
+    val compareThisVsLast: String
+    val comparePrevVsYear: String
+    val compareLast3M: String
+    val compareLast6M: String
+    val compareLast12M: String
+    val compareCustomRange: String
+    val noComparisonBaselineNote: String
+    val categoryChangesTitle: String
+    val baselinePeriodLabel: String
+    val selectedPeriodLabel: String
+    val drilldownTransactionsTitle: String
+    val noMatchingTxInDrilldown: String
+    val txCountSuffix: String
+    val snapshotArchivedNote: String
+    // Profile, Hisab ID, Friends, Permissions & 8-Section Settings
+    val settingsProfileSection: String
+    val settingsFriendsSection: String
+    val settingsAppearanceSection: String
+    val settingsBudgetSection: String
+    val settingsNotificationsSection: String
+    val settingsBackupSyncSection: String
+    val displayNameLabel: String
+    val changePhotoLabel: String
+    val removePhotoLabel: String
+    val avatarUpdatedMsg: String
+    val avatarRemovedMsg: String
+    val hisabIdLabel: String
+    val copyHisabIdLabel: String
+    val hisabIdCopiedMsg: String
+    val hisabIdSignInNote: String
+    val claimHisabIdAction: String
+    val searchHisabIdHint: String
+    val findUserAction: String
+    val noUserFoundById: String
+    val sendFriendRequestLabel: String
+    val friendRequestSentMsg: String
+    val incomingRequestsTitle: String
+    val outgoingRequestsTitle: String
+    val friendsListTitle: String
+    val noFriendsYet: String
+    val acceptLabel: String
+    val rejectLabel: String
+    val unfriendLabel: String
+    val blockUserLabel: String
+    val unblockUserLabel: String
+    val blockedUsersTitle: String
+    val monitoringToggleLabel: String
+    val monitoringToggleDesc: String
+    val monitoringNeverPrivateNote: String
+    val requestMonitoringLabel: String
+    val monitoringDisabledByPeer: String
+    val monitoringScopesTitle: String
+    val scopeSharedGroups: String
+    val scopeSharedBudgets: String
+    val scopeSharedSummaries: String
+    val activeViewersTitle: String
+    val revokeAccessLabel: String
+    val pendingMonitorRequestsTitle: String
+    val sharedWithMeTitle: String
+    val viewSharedSummaryLabel: String
+    val monitoringAuditLogsTitle: String
+    val noAuditLogsYet: String
+    val notificationsBillsLabel: String
+    val notificationsBudgetsLabel: String
+    val notificationsSocialLabel: String
+    val notificationsConfigSaved: String
+    val refreshSocialAction: String
+    val monitoringStatusUpdated: String
+    // Advanced Shared Expense & Group Split
+    val splitterTabQuick: String
+    val splitterTabGroups: String
+    val createGroupTitle: String
+    val groupNameLabel: String
+    val groupNameRequiredError: String
+    val twoPersonSplitLabel: String
+    val multiMemberGroupLabel: String
+    val createGroupAction: String
+    val addMemberAction: String
+    val memberNameLabel: String
+    val memberRoleOwner: String
+    val memberRoleMember: String
+    val cannotRemoveUnsettledMsg: String
+    val splitEqualLabel: String
+    val splitCustomLabel: String
+    val customSharesMismatchError: String
+    val totalPaidLabel: String
+    val yourShareLabel: String
+    val netBalanceLabel: String
+    val unsettledLabel: String
+    val recordSettlementAction: String
+    val settlementAmountLabel: String
+    val settlementNoteLabel: String
+    val fromMemberLabel: String
+    val toMemberLabel: String
+    val balanceAdjustmentAction: String
+    val adjustmentReasonLabel: String
+    val adjustmentDeltaLabel: String
+    val adjustmentAuditTitle: String
+    val adjustmentReasonRequiredError: String
+    val groupTotalSpendLabel: String
+    val groupMembersTitle: String
+    val groupExpensesTitle: String
+    val groupSettlementsTitle: String
+    val noSharedGroupsHint: String
+    val addFromFriendsLabel: String
+    val memberRemovedMsg: String
+    val settlementRecordedMsg: String
+    val adjustmentRecordedMsg: String
+    val ownerOnlyActionMsg: String
 }
 
 fun stringsFor(language: AppLanguage): HisabStrings = if (language == AppLanguage.BN) BanglaStrings else EnglishStrings
@@ -544,6 +713,7 @@ object EnglishStrings : HisabStrings {
     override val greetingMorning = "Good morning"
     override val greetingAfternoon = "Good afternoon"
     override val greetingEvening = "Good evening"
+    override val greetingNight = "Good night"
     override val notificationsTitle = "Alerts & Reminders"
     override val noNotifications = "All caught up—no overdue bills or budget alerts right now."
     override val navHome = "Home"
@@ -989,7 +1159,7 @@ object EnglishStrings : HisabStrings {
         return "Collection unlocked: $u / $t"
     }
 
-    override fun formatAccountType(accountType: String): String = when (accountType.uppercase()) {
+    override fun formatAccountType(accountType: String): String = when (accountType.trim().uppercase()) {
         "CASH" -> "Cash"
         "BKASH" -> "bKash"
         "NAGAD" -> "Nagad"
@@ -997,7 +1167,14 @@ object EnglishStrings : HisabStrings {
         "BANK" -> "Bank"
         "SAVINGS" -> "Savings"
         "CREDIT_CARD" -> "Credit Card"
-        else -> accountType.replace("_", " ")
+        "CUSTOM" -> "Custom"
+        else -> accountType.trim()
+            .replace("_", " ")
+            .lowercase()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            .ifBlank { "Custom" }
     }
 
     override fun formatSchedule(schedule: String): String = when (schedule.uppercase()) {
@@ -1010,6 +1187,7 @@ object EnglishStrings : HisabStrings {
     }
 
     override fun formatBudgetPeriod(period: String): String = when (period.uppercase()) {
+        "DAILY" -> "Daily"
         "WEEKLY" -> "Weekly"
         "MONTHLY" -> "Monthly"
         "CUSTOM" -> "Custom"
@@ -1097,6 +1275,173 @@ object EnglishStrings : HisabStrings {
     override val profileWidgetRecent = "Recent Activity"
     override val profileNoGoalsTitle = "Set your first savings goal"
     override val profileNoGoalsCta = "Create Goal"
+    override val accountTypeLabel = "Account Type"
+    override val customAccountNameRequired = "Enter a custom account name"
+    override val accountNameDuplicateError = "An account with this name already exists"
+    override val customAccountPlaceholder = "e.g. Upay, Office Wallet, DPS"
+    override val autoNamedAccountHint = "Auto-filled from type — edit anytime"
+    override val clearField = "Clear"
+    override val budgetPeriodLabel = "Budget Period"
+    override val budgetScopeLabel = "Scope"
+    override val budgetOverallScope = "Overall Budget"
+    override val budgetStartDateLabel = "Start Date"
+    override val budgetEndDateLabel = "End Date"
+    override val budgetTotalDaysLabel = "Total Days"
+    override val budgetDaysRemainingLabel = "Remaining Days"
+    override val budgetOnTrackLabel = "On Track"
+    override val budgetWatchPaceLabel = "Watch Pace"
+    override val basicSafeToSpendLabel = "Basic Daily Safe-to-Spend"
+    override val adjustedSafeToSpendLabel = "Adjusted Daily Allowance"
+    override val basicSafeFormulaNote = "Remaining budget ÷ remaining days"
+    override val adjustedSafeFormulaNote = "Adjusted for upcoming bills & commitments"
+    override val scheduledBillsInWindowLabel = "Scheduled Bills in Period"
+    override val budgetNotesLabel = "Budget Note (Optional)"
+    override val budgetDetailsTitle = "Budget Details & Pace"
+    override val editBudgetTitle = "Edit Budget"
+    override val budgetInvalidDatesError = "End date must be on or after start date"
+    override val budgetAmountLabel = "Budget Amount"
+    override val totalBudgetLabel = "Total Budget"
+    override val aiBudgetAssistantTitle = "Smart Budget Analysis"
+    override val aiBudgetAnalyzeCta = "Analyze Budgets"
+    override val aiBudgetRefreshCta = "Refresh Analysis"
+    override val aiBudgetConfidenceHigh = "High Confidence"
+    override val aiBudgetConfidenceMedium = "Moderate Confidence"
+    override val aiBudgetConfidenceLow = "Early Estimate"
+    override val aiBudgetInsufficientHistoryNote = "Limited transaction history so far—recommendations will grow sharper as more days are recorded."
+    override val aiBudgetStreamingLabel = "Analyzing spending patterns..."
+    override val aiBudgetCategoryTipsTitle = "Category Recommendations"
+    override val aiBudgetAlertsTitle = "Spending Alerts"
+    override val aiBudgetExceedRiskTitle = "Exceed Risk Assessment"
+    override val aiBudgetDailyGuidanceTitle = "Daily Guidance"
+    override val aiBudgetEmptyPromptHint = "Tap Analyze Budgets for AI-explained spending pace, exceed risk, and tailored category tips grounded in your numbers."
+    override val aiBudgetNoBudgetsHint = "Create at least one budget above to run Smart Budget Analysis."
+    override val budgetPreferencesTitle = "Budget Preferences"
+    override val budgetCycleStartDayLabel = "Budget Cycle Start Day"
+    override val budgetCycleStartDayDesc = "Set payday start day (1–28) for monthly budgets. Calendar reports remain 1st to month-end."
+    override val calendarReportsNote = "Monthly financial reports always follow calendar months."
+    override val partialFirstMonthBadge = "First partial month"
+
+    override fun formatBudgetCycleDay(day: Int, useBanglaDigits: Boolean): String {
+        val d = if (useBanglaDigits) MoneyMath.toBanglaDigits("$day") else "$day"
+        return if (day <= 1) "Day 1 (Calendar month)" else "Starts day $d each month"
+    }
+
+    override val monthlyReportHubTitle = "Monthly Reports"
+    override val monthlyReportHubSubtitle = "Calendar-month breakdown, daily flow & permanent history"
+    override val avgDailySpendLabel = "Avg. Daily Spend"
+    override val highestCategoryLabel = "Top Category"
+    override val budgetVsActualLabel = "Budget vs. Actual"
+    override val sharedPersonalShareLabel = "Your Shared Splits"
+    override val snapshotSavedBadge = "Snapshot Saved"
+    override val dailySpendingBarsTitle = "Daily Spending (Tap any bar)"
+    override val periodComparisonTitle = "Period Comparison"
+    override val compareThisVsLast = "This vs Last Month"
+    override val comparePrevVsYear = "Same Month Last Year"
+    override val compareLast3M = "Last 3M"
+    override val compareLast6M = "Last 6M"
+    override val compareLast12M = "Last 12M"
+    override val compareCustomRange = "Custom Range"
+    override val noComparisonBaselineNote = "No baseline data in the prior period for percentage change."
+    override val categoryChangesTitle = "Category Deltas"
+    override val baselinePeriodLabel = "Baseline"
+    override val selectedPeriodLabel = "Current"
+    override val drilldownTransactionsTitle = "Matching Transactions"
+    override val noMatchingTxInDrilldown = "No transactions recorded in this slice."
+    override val txCountSuffix = "txns"
+    override val snapshotArchivedNote = "Showing permanent saved snapshot"
+    override val settingsProfileSection = "Profile & Hisab ID"
+    override val settingsFriendsSection = "Friends & Permissions"
+    override val settingsAppearanceSection = "Language & Appearance"
+    override val settingsBudgetSection = "Budget Preferences"
+    override val settingsNotificationsSection = "Notifications"
+    override val settingsBackupSyncSection = "Backup & Sync"
+    override val displayNameLabel = "Display Name"
+    override val changePhotoLabel = "Change Photo"
+    override val removePhotoLabel = "Remove Photo"
+    override val avatarUpdatedMsg = "Profile picture updated"
+    override val avatarRemovedMsg = "Profile picture removed"
+    override val hisabIdLabel = "Hisab ID"
+    override val copyHisabIdLabel = "Copy ID"
+    override val hisabIdCopiedMsg = "Hisab ID copied"
+    override val hisabIdSignInNote = "Sign in with Google to generate and share your unique Hisab ID with friends."
+    override val claimHisabIdAction = "Generate Hisab ID"
+    override val searchHisabIdHint = "Enter friend's exact Hisab ID"
+    override val findUserAction = "Find"
+    override val noUserFoundById = "No user found for that Hisab ID (or access blocked)."
+    override val sendFriendRequestLabel = "Add Friend"
+    override val friendRequestSentMsg = "Friend request sent"
+    override val incomingRequestsTitle = "Incoming Requests"
+    override val outgoingRequestsTitle = "Sent Requests"
+    override val friendsListTitle = "Friends"
+    override val noFriendsYet = "No friends added yet. Search by exact Hisab ID to connect."
+    override val acceptLabel = "Accept"
+    override val rejectLabel = "Decline"
+    override val unfriendLabel = "Unfriend"
+    override val blockUserLabel = "Block"
+    override val unblockUserLabel = "Unblock"
+    override val blockedUsersTitle = "Blocked Users"
+    override val monitoringToggleLabel = "Allow Friend Monitoring"
+    override val monitoringToggleDesc = "Off by default. Lets approved friends view only selected shared scopes."
+    override val monitoringNeverPrivateNote = "Private wallets, personal transactions, and income are NEVER shared."
+    override val requestMonitoringLabel = "Request Access"
+    override val monitoringDisabledByPeer = "Monitoring disabled by this user"
+    override val monitoringScopesTitle = "Permitted Read-Only Scopes"
+    override val scopeSharedGroups = "Shared Expense Groups"
+    override val scopeSharedBudgets = "Shared Budgets"
+    override val scopeSharedSummaries = "Selected Period Summaries"
+    override val activeViewersTitle = "Friends With Read-Only Access"
+    override val revokeAccessLabel = "Revoke"
+    override val pendingMonitorRequestsTitle = "Monitoring Access Requests"
+    override val sharedWithMeTitle = "Shared With Me"
+    override val viewSharedSummaryLabel = "View Shared Data"
+    override val monitoringAuditLogsTitle = "Permission Audit Log"
+    override val noAuditLogsYet = "No permission or viewing events recorded yet."
+    override val notificationsBillsLabel = "Upcoming Bill Reminders"
+    override val notificationsBudgetsLabel = "Budget Pace & Limit Alerts"
+    override val notificationsSocialLabel = "Friend & Permission Alerts"
+    override val notificationsConfigSaved = "Notification preferences saved"
+    override val refreshSocialAction = "Refresh"
+    override val monitoringStatusUpdated = "Monitoring permissions updated"
+    override val splitterTabQuick = "Quick Split"
+    override val splitterTabGroups = "Groups"
+    override val createGroupTitle = "Create Shared Group"
+    override val groupNameLabel = "Group Name"
+    override val groupNameRequiredError = "Enter a group name"
+    override val twoPersonSplitLabel = "2-Person"
+    override val multiMemberGroupLabel = "Group"
+    override val createGroupAction = "Create Group"
+    override val addMemberAction = "Add Member"
+    override val memberNameLabel = "Member Name"
+    override val memberRoleOwner = "OWNER"
+    override val memberRoleMember = "MEMBER"
+    override val cannotRemoveUnsettledMsg = "Settle member's balance before removing"
+    override val splitEqualLabel = "Equal"
+    override val splitCustomLabel = "Custom Shares"
+    override val customSharesMismatchError = "Custom shares must add up to the exact total"
+    override val totalPaidLabel = "Paid"
+    override val yourShareLabel = "Owed"
+    override val netBalanceLabel = "Net"
+    override val unsettledLabel = "Unsettled"
+    override val recordSettlementAction = "Record Settlement"
+    override val settlementAmountLabel = "Settlement Amount"
+    override val settlementNoteLabel = "Note (optional)"
+    override val fromMemberLabel = "Paid by (From)"
+    override val toMemberLabel = "Paid to (To)"
+    override val balanceAdjustmentAction = "Adjust Balance"
+    override val adjustmentReasonLabel = "Reason (required)"
+    override val adjustmentDeltaLabel = "Adjustment (+ / −)"
+    override val adjustmentAuditTitle = "Adjustment Audit Log"
+    override val adjustmentReasonRequiredError = "Enter a reason for the balance adjustment"
+    override val groupTotalSpendLabel = "Group Total"
+    override val groupMembersTitle = "Members & Balances"
+    override val groupExpensesTitle = "Group Expenses"
+    override val groupSettlementsTitle = "Recorded Settlements"
+    override val noSharedGroupsHint = "Create a 2-person or multi-member group to track ongoing shared expenses, exact shares, settlements, and audit logs."
+    override val addFromFriendsLabel = "Add from Friends"
+    override val memberRemovedMsg = "Member removed"
+    override val settlementRecordedMsg = "Settlement recorded"
+    override val adjustmentRecordedMsg = "Balance adjustment logged"
+    override val ownerOnlyActionMsg = "Only the group owner can remove members"
 }
 
 object BanglaStrings : HisabStrings {
@@ -1108,6 +1453,7 @@ object BanglaStrings : HisabStrings {
     override val greetingMorning = "শুভ সকাল"
     override val greetingAfternoon = "শুভ দুপুর"
     override val greetingEvening = "শুভ সন্ধ্যা"
+    override val greetingNight = "শুভ রাত্রি"
     override val notificationsTitle = "সতর্কতা ও রিমাইন্ডার"
     override val noNotifications = "সব ঠিক আছে—এই মুহূর্তে কোনো বকেয়া বিল বা বাজেট সতর্কতা নেই।"
     override val navHome = "হোম"
@@ -1549,7 +1895,7 @@ object BanglaStrings : HisabStrings {
         return "আনলক সম্পন্ন: $u / $t"
     }
 
-    override fun formatAccountType(accountType: String): String = when (accountType.uppercase()) {
+    override fun formatAccountType(accountType: String): String = when (accountType.trim().uppercase()) {
         "CASH" -> "ক্যাশ"
         "BKASH" -> "bKash"
         "NAGAD" -> "Nagad"
@@ -1557,7 +1903,14 @@ object BanglaStrings : HisabStrings {
         "BANK" -> "ব্যাংক"
         "SAVINGS" -> "সঞ্চয়ী হিসাব"
         "CREDIT_CARD" -> "ক্রেডিট কার্ড"
-        else -> accountType.replace("_", " ")
+        "CUSTOM" -> "কাস্টম"
+        else -> accountType.trim()
+            .replace("_", " ")
+            .lowercase()
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { word -> word.replaceFirstChar { it.uppercase() } }
+            .ifBlank { "কাস্টম" }
     }
 
     override fun formatSchedule(schedule: String): String = when (schedule.uppercase()) {
@@ -1570,6 +1923,7 @@ object BanglaStrings : HisabStrings {
     }
 
     override fun formatBudgetPeriod(period: String): String = when (period.uppercase()) {
+        "DAILY" -> "দৈনিক"
         "WEEKLY" -> "সাপ্তাহিক"
         "MONTHLY" -> "মাসিক"
         "CUSTOM" -> "কাস্টম"
@@ -1657,4 +2011,171 @@ object BanglaStrings : HisabStrings {
     override val profileWidgetRecent = "সাম্প্রতিক লেনদেন"
     override val profileNoGoalsTitle = "প্রথম সঞ্চয়ের লক্ষ্য ঠিক করুন"
     override val profileNoGoalsCta = "লক্ষ্য যোগ করুন"
+    override val accountTypeLabel = "অ্যাকাউন্টের ধরন"
+    override val customAccountNameRequired = "কাস্টম অ্যাকাউন্টের নাম লিখুন"
+    override val accountNameDuplicateError = "এই নামে একটি অ্যাকাউন্ট ইতিমধ্যেই রয়েছে"
+    override val customAccountPlaceholder = "যেমন: উপায়, অফিস ওয়ালেট, ডিপিএস"
+    override val autoNamedAccountHint = "ধরন অনুযায়ী নাম দেওয়া হয়েছে — চাইলে বদলাতে পারেন"
+    override val clearField = "মুছুন"
+    override val budgetPeriodLabel = "বাজেটের মেয়াদ"
+    override val budgetScopeLabel = "বাজেটের ধরন"
+    override val budgetOverallScope = "সামগ্রিক বাজেট"
+    override val budgetStartDateLabel = "শুরুর তারিখ"
+    override val budgetEndDateLabel = "শেষের তারিখ"
+    override val budgetTotalDaysLabel = "মোট দিন"
+    override val budgetDaysRemainingLabel = "বাকি দিন"
+    override val budgetOnTrackLabel = "সঠিক পথে"
+    override val budgetWatchPaceLabel = "খরচ বাড়ছে"
+    override val basicSafeToSpendLabel = "মৌলিক দৈনিক খরচের সীমা"
+    override val adjustedSafeToSpendLabel = "সমন্বিত দৈনিক সীমা"
+    override val basicSafeFormulaNote = "অবশিষ্ট বাজেট ÷ বাকি দিন"
+    override val adjustedSafeFormulaNote = "আসন্ন বিল ও নির্ধারিত পেমেন্ট বাদ দিয়ে হিসাব"
+    override val scheduledBillsInWindowLabel = "এই সময়ে নির্ধারিত বিল"
+    override val budgetNotesLabel = "বাজেট নোট (ঐচ্ছিক)"
+    override val budgetDetailsTitle = "বাজেটের বিস্তারিত ও গতি"
+    override val editBudgetTitle = "বাজেট সম্পাদনা"
+    override val budgetInvalidDatesError = "শেষের তারিখ অবশ্যই শুরুর তারিখের সমান বা পরের হতে হবে"
+    override val budgetAmountLabel = "বাজেটের পরিমাণ"
+    override val totalBudgetLabel = "মোট বাজেট"
+    override val aiBudgetAssistantTitle = "স্মার্ট বাজেট বিশ্লেষণ"
+    override val aiBudgetAnalyzeCta = "বাজেট বিশ্লেষণ করুন"
+    override val aiBudgetRefreshCta = "আবার বিশ্লেষণ করুন"
+    override val aiBudgetConfidenceHigh = "উচ্চ নির্ভরযোগ্যতা"
+    override val aiBudgetConfidenceMedium = "মাঝারি নির্ভরযোগ্যতা"
+    override val aiBudgetConfidenceLow = "প্রাথমিক ধারণা"
+    override val aiBudgetInsufficientHistoryNote = "এখনো লেনদেনের ইতিহাস কম—আরও কয়েকদিনের হিসাব যোগ হলে পরামর্শ আরও নিখুঁত হবে।"
+    override val aiBudgetStreamingLabel = "আপনার খরচের ধারা বিশ্লেষণ হচ্ছে..."
+    override val aiBudgetCategoryTipsTitle = "ক্যাটাগরিভিত্তিক পরামর্শ"
+    override val aiBudgetAlertsTitle = "খরচের সতর্কতা"
+    override val aiBudgetExceedRiskTitle = "বাজেট ছাড়ানোর ঝুঁকি"
+    override val aiBudgetDailyGuidanceTitle = "দৈনিক পরামর্শ"
+    override val aiBudgetEmptyPromptHint = "আপনার প্রকৃত হিসাবের ওপর ভিত্তি করে খরচের গতি, ঝুঁকি ও ক্যাটাগরি পরামর্শ পেতে বিশ্লেষণ শুরু করুন।"
+    override val aiBudgetNoBudgetsHint = "স্মার্ট বাজেট বিশ্লেষণ চালাতে উপরে অন্তত একটি বাজেট তৈরি করুন।"
+    override val budgetPreferencesTitle = "বাজেটের পছন্দসমূহ"
+    override val budgetCycleStartDayLabel = "বাজেট চক্র শুরুর দিন"
+    override val budgetCycleStartDayDesc = "বেতন বা আয়ের দিন অনুযায়ী মাসিক বাজেটের শুরুর তারিখ (১–২৮) ঠিক করুন। মাসিক রিপোর্ট সবসময় ১ তারিখ থেকে হিসাব হবে।"
+    override val calendarReportsNote = "মাসিক আর্থিক রিপোর্ট সবসময় ক্যালেন্ডার মাস অনুযায়ী তৈরি হয়।"
+    override val partialFirstMonthBadge = "প্রথম আংশিক মাস"
+
+    override fun formatBudgetCycleDay(day: Int, useBanglaDigits: Boolean): String {
+        val d = if (useBanglaDigits) MoneyMath.toBanglaDigits("$day") else "$day"
+        return if (day <= 1) "প্রতি মাসের ১ তারিখ (ক্যালেন্ডার)" else "প্রতি মাসের $d তারিখ থেকে"
+    }
+
+    override val monthlyReportHubTitle = "মাসিক আর্থিক রিপোর্ট"
+    override val monthlyReportHubSubtitle = "ক্যালেন্ডার মাসভিত্তিক আয়-ব্যয়, দৈনিক খরচ ও স্থায়ী ইতিহাস"
+    override val avgDailySpendLabel = "গড় দৈনিক খরচ"
+    override val highestCategoryLabel = "সর্বোচ্চ খরচের খাত"
+    override val budgetVsActualLabel = "বাজেট বনাম প্রকৃত খরচ"
+    override val sharedPersonalShareLabel = "যৌথ খরচে আপনার অংশ"
+    override val snapshotSavedBadge = "স্ন্যাপশট সংরক্ষিত"
+    override val dailySpendingBarsTitle = "দৈনিক খরচ (যেকোনো দিনে ট্যাপ করুন)"
+    override val periodComparisonTitle = "সময়কাল তুলনা"
+    override val compareThisVsLast = "এই মাস বনাম গত মাস"
+    override val comparePrevVsYear = "গত বছরের একই মাস"
+    override val compareLast3M = "গত ৩ মাস"
+    override val compareLast6M = "গত ৬ মাস"
+    override val compareLast12M = "গত ১২ মাস"
+    override val compareCustomRange = "নির্দিষ্ট সময়কাল"
+    override val noComparisonBaselineNote = "শতাংশ তুলনার জন্য পূর্ববর্তী সময়ে পর্যাপ্ত তথ্য নেই।"
+    override val categoryChangesTitle = "খাতভিত্তিক পরিবর্তন"
+    override val baselinePeriodLabel = "পূর্ববর্তী সময়"
+    override val selectedPeriodLabel = "নির্বাচিত সময়"
+    override val drilldownTransactionsTitle = "সংশ্লিষ্ট লেনদেন"
+    override val noMatchingTxInDrilldown = "এই অংশে কোনো লেনদেন পাওয়া যায়নি।"
+    override val txCountSuffix = "টি লেনদেন"
+    override val snapshotArchivedNote = "সংরক্ষিত মাসিক স্ন্যাপশট থেকে দেখানো হচ্ছে"
+    override val settingsProfileSection = "প্রোফাইল ও হিসাব আইডি"
+    override val settingsFriendsSection = "বন্ধু ও অনুমতি"
+    override val settingsAppearanceSection = "ভাষা ও ডিজাইন"
+    override val settingsBudgetSection = "বাজেটের পছন্দসমূহ"
+    override val settingsNotificationsSection = "বিজ্ঞপ্তি ও সতর্কতা"
+    override val settingsBackupSyncSection = "ব্যাকআপ ও সিঙ্ক"
+    override val displayNameLabel = "প্রদর্শিত নাম"
+    override val changePhotoLabel = "ছবি পরিবর্তন"
+    override val removePhotoLabel = "ছবি সরান"
+    override val avatarUpdatedMsg = "প্রোফাইল ছবি হালনাগাদ হয়েছে"
+    override val avatarRemovedMsg = "প্রোফাইল ছবি সরানো হয়েছে"
+    override val hisabIdLabel = "হিসাব আইডি"
+    override val copyHisabIdLabel = "আইডি কপি"
+    override val hisabIdCopiedMsg = "হিসাব আইডি কপি করা হয়েছে"
+    override val hisabIdSignInNote = "আপনার স্বতন্ত্র হিসাব আইডি তৈরি ও বন্ধুদের সাথে শেয়ার করতে Google দিয়ে সাইন ইন করুন।"
+    override val claimHisabIdAction = "হিসাব আইডি তৈরি করুন"
+    override val searchHisabIdHint = "বন্ধুর সঠিক হিসাব আইডি লিখুন"
+    override val findUserAction = "খুঁজুন"
+    override val noUserFoundById = "এই হিসাব আইডিতে কোনো ব্যবহারকারী পাওয়া যায়নি।"
+    override val sendFriendRequestLabel = "বন্ধু হিসেবে যোগ"
+    override val friendRequestSentMsg = "বন্ধুত্বের অনুরোধ পাঠানো হয়েছে"
+    override val incomingRequestsTitle = "প্রাপ্ত অনুরোধ"
+    override val outgoingRequestsTitle = "পাঠানো অনুরোধ"
+    override val friendsListTitle = "বন্ধু তালিকা"
+    override val noFriendsYet = "এখনো কোনো বন্ধু যুক্ত হয়নি। সঠিক হিসাব আইডি দিয়ে খুঁজুন।"
+    override val acceptLabel = "গ্রহণ"
+    override val rejectLabel = "বাতিল"
+    override val unfriendLabel = "বন্ধুত্ব বাতিল"
+    override val blockUserLabel = "ব্লক"
+    override val unblockUserLabel = "আনব্লক"
+    override val blockedUsersTitle = "ব্লক করা তালিকা"
+    override val monitoringToggleLabel = "বন্ধুদের দেখার অনুমতি"
+    override val monitoringToggleDesc = "ডিফল্টভাবে বন্ধ থাকে। চালু ও অনুমোদন করলে কেবল নির্বাচিত যৌথ তথ্য দেখা যাবে।"
+    override val monitoringNeverPrivateNote = "ব্যক্তিগত ওয়ালেট, নিজস্ব লেনদেন ও আয়ের তথ্য কখনোই শেয়ার করা হয় না।"
+    override val requestMonitoringLabel = "দেখার অনুরোধ"
+    override val monitoringDisabledByPeer = "ব্যবহারকারী শেয়ারিং বন্ধ রেখেছেন"
+    override val monitoringScopesTitle = "অনুমোদিত তথ্যের সীমা (শুধু পড়া)"
+    override val scopeSharedGroups = "যৌথ খরচের গ্রুপ"
+    override val scopeSharedBudgets = "যৌথ বাজেট"
+    override val scopeSharedSummaries = "নির্বাচিত সময়ের সারাংশ"
+    override val activeViewersTitle = "যাদের দেখার অনুমতি আছে"
+    override val revokeAccessLabel = "অনুমতি প্রত্যাহার"
+    override val pendingMonitorRequestsTitle = "তথ্য দেখার অনুরোধ"
+    override val sharedWithMeTitle = "আমার সাথে শেয়ার করা"
+    override val viewSharedSummaryLabel = "শেয়ার করা তথ্য দেখুন"
+    override val monitoringAuditLogsTitle = "অনুমতি ও অডিট লগ"
+    override val noAuditLogsYet = "এখনো কোনো অনুমতি বা দেখার তথ্য লগ হয়নি।"
+    override val notificationsBillsLabel = "আসন্ন বিলের রিমাইন্ডার"
+    override val notificationsBudgetsLabel = "বাজেট গতি ও সীমা সতর্কতা"
+    override val notificationsSocialLabel = "বন্ধু ও অনুমতির বিজ্ঞপ্তি"
+    override val notificationsConfigSaved = "বিজ্ঞপ্তি সেটিংস সংরক্ষিত হয়েছে"
+    override val refreshSocialAction = "রিফ্রেশ"
+    override val monitoringStatusUpdated = "পর্যবেক্ষণ অনুমতি হালনাগাদ হয়েছে"
+    override val splitterTabQuick = "দ্রুত ভাগ"
+    override val splitterTabGroups = "গ্রুপ হিসাব"
+    override val createGroupTitle = "যৌথ গ্রুপ তৈরি করুন"
+    override val groupNameLabel = "গ্রুপের নাম"
+    override val groupNameRequiredError = "গ্রুপের একটি নাম লিখুন"
+    override val twoPersonSplitLabel = "২ জন"
+    override val multiMemberGroupLabel = "গ্রুপ"
+    override val createGroupAction = "গ্রুপ তৈরি করুন"
+    override val addMemberAction = "সদস্য যোগ"
+    override val memberNameLabel = "সদস্যের নাম"
+    override val memberRoleOwner = "মালিক"
+    override val memberRoleMember = "সদস্য"
+    override val cannotRemoveUnsettledMsg = "সরানোর আগে সদস্যের বকেয়া হিসাব পরিশোধ করুন"
+    override val splitEqualLabel = "সমান ভাগ"
+    override val splitCustomLabel = "নিজস্ব অংশ"
+    override val customSharesMismatchError = "সবাইকে দেওয়া অংশের যোগফল মোট টাকার সমান হতে হবে"
+    override val totalPaidLabel = "দিয়েছেন"
+    override val yourShareLabel = "অংশ"
+    override val netBalanceLabel = "নিট"
+    override val unsettledLabel = "বকেয়া"
+    override val recordSettlementAction = "হিসাব পরিশোধ"
+    override val settlementAmountLabel = "পরিশোধের পরিমাণ"
+    override val settlementNoteLabel = "নোট (ঐচ্ছিক)"
+    override val fromMemberLabel = "যিনি দিয়েছেন"
+    override val toMemberLabel = "যিনি পেয়েছেন"
+    override val balanceAdjustmentAction = "ব্যালেন্স সমন্বয়"
+    override val adjustmentReasonLabel = "কারণ (বাধ্যতামূলক)"
+    override val adjustmentDeltaLabel = "সমন্বয় (+ / −)"
+    override val adjustmentAuditTitle = "সমন্বয় অডিট লগ"
+    override val adjustmentReasonRequiredError = "ব্যালেন্স সমন্বয়ের কারণ লিখুন"
+    override val groupTotalSpendLabel = "মোট গ্রুপ খরচ"
+    override val groupMembersTitle = "সদস্য ও ব্যালেন্স"
+    override val groupExpensesTitle = "গ্রুপের খরচসমূহ"
+    override val groupSettlementsTitle = "পরিশোধিত হিসাব"
+    override val noSharedGroupsHint = "চলমান যৌথ খরচ, নিজস্ব অংশ, আংশিক পরিশোধ ও অডিট লগ রাখতে একটি ২ জনের বা গ্রুপ হিসাব তৈরি করুন।"
+    override val addFromFriendsLabel = "বন্ধু থেকে যোগ"
+    override val memberRemovedMsg = "সদস্য সরানো হয়েছে"
+    override val settlementRecordedMsg = "পরিশোধ সংরক্ষিত হয়েছে"
+    override val adjustmentRecordedMsg = "সমন্বয় লগে যুক্ত হয়েছে"
+    override val ownerOnlyActionMsg = "শুধুমাত্র গ্রুপের মালিক সদস্য সরাতে পারবেন"
 }

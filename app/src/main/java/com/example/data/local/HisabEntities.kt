@@ -70,12 +70,15 @@ data class TransactionEntity(
 data class BudgetEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val categoryId: String? = null, // null = overall monthly budget
-    val period: String = "MONTHLY", // MONTHLY, WEEKLY, CUSTOM
+    val categoryId: String? = null, // null = overall budget
+    val period: String = "MONTHLY", // DAILY, WEEKLY, MONTHLY, CUSTOM
     val limitMinor: Long,
     val assignedMinor: Long = 0L,
     val groupType: String = "FLEXIBLE", // FIXED, FLEXIBLE, NON_MONTHLY
     val rollover: Boolean = false,
+    val startDateMillis: Long? = null,
+    val endDateMillis: Long? = null,
+    val notes: String = "",
     val createdAtMillis: Long = System.currentTimeMillis(),
     val updatedAtMillis: Long = System.currentTimeMillis(),
 )
@@ -136,5 +139,113 @@ data class JournalEntryEntity(
     val mood: String = "CALM", // CALM, MINDFUL, PROUD, CAUTIOUS
     val entryDateMillis: Long = System.currentTimeMillis(),
     val linkedTransactionId: String? = null,
+    val createdAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "monthly_report_snapshots",
+    indices = [Index(value = ["year", "monthIndex"])],
+)
+data class MonthlyReportSnapshotEntity(
+    @PrimaryKey val monthKey: String, // e.g., "2026-12"
+    val year: Int,
+    val monthIndex: Int, // 1..12
+    val periodStartMillis: Long,
+    val periodEndMillis: Long,
+    val isPartialInitialMonth: Boolean = false,
+    val currency: String = "BDT",
+    val incomeMinor: Long = 0L,
+    val expenseMinor: Long = 0L,
+    val netFlowMinor: Long = 0L,
+    val savingsMinor: Long = 0L,
+    val budgetLimitMinor: Long = 0L,
+    val budgetSpentMinor: Long = 0L,
+    val transactionCount: Int = 0,
+    val avgDailySpendMinor: Long = 0L,
+    val topCategoryId: String? = null,
+    val topCategoryNameEn: String = "",
+    val topCategoryNameBn: String = "",
+    val topCategoryMinor: Long = 0L,
+    val categoryBreakdownJson: String = "[]",
+    val dailySeriesJson: String = "[]",
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "shared_groups")
+data class SharedGroupEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val currency: String = "BDT",
+    val ownerUid: String = "",
+    val ownerName: String = "You",
+    val isTwoPerson: Boolean = false,
+    val memberUidsCsv: String = "",
+    val createdAtMillis: Long = System.currentTimeMillis(),
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "shared_group_members",
+    indices = [Index(value = ["groupId"])],
+)
+data class SharedGroupMemberEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val memberKey: String,
+    val uid: String? = null,
+    val displayName: String,
+    val hisabId: String = "",
+    val role: String = "MEMBER", // OWNER, MEMBER
+    val joinedAtMillis: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "shared_group_expenses",
+    indices = [Index(value = ["groupId"]), Index(value = ["timestampMillis"])],
+)
+data class SharedGroupExpenseEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val title: String,
+    val paidByMemberKey: String,
+    val paidByName: String,
+    val amountMinor: Long,
+    val splitMode: String = "EQUAL", // EQUAL, CUSTOM
+    val sharesJson: String = "[]",
+    val notes: String = "",
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val createdByUid: String = "",
+)
+
+@Entity(
+    tableName = "shared_group_settlements",
+    indices = [Index(value = ["groupId"])],
+)
+data class SharedGroupSettlementEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val fromMemberKey: String,
+    val fromName: String,
+    val toMemberKey: String,
+    val toName: String,
+    val amountMinor: Long,
+    val note: String = "",
+    val timestampMillis: Long = System.currentTimeMillis(),
+    val recordedByUid: String = "",
+)
+
+@Entity(
+    tableName = "shared_group_adjustments",
+    indices = [Index(value = ["groupId"])],
+)
+data class SharedGroupAdjustmentEntity(
+    @PrimaryKey val id: String,
+    val groupId: String,
+    val memberKey: String,
+    val memberName: String,
+    val amountDeltaMinor: Long,
+    val reason: String,
+    val actorUid: String = "",
+    val actorName: String = "You",
     val createdAtMillis: Long = System.currentTimeMillis(),
 )

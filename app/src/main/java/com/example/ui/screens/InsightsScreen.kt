@@ -93,6 +93,7 @@ import com.example.ui.components.HisabStaggeredReveal
 import com.example.ui.components.HisabText
 import com.example.ui.components.MetricTone
 import com.example.ui.components.MoneyText
+import com.example.ui.components.MonthlyReportHubSection
 import com.example.ui.components.rememberPressScale
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
@@ -933,6 +934,12 @@ fun InsightsScreen(
                     Spacer(Modifier.height(8.dp))
                     HisabText(s.forecastDisclaimer, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
                 }
+            }
+        }
+
+        if (state.transactions.isNotEmpty() || state.monthlySnapshots.isNotEmpty()) {
+            item {
+                MonthlyReportHubSection(state = state)
             }
         }
 

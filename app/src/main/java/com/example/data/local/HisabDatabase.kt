@@ -7,6 +7,11 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+import com.example.core.AccountFormController
+import com.example.core.HisabAccountType
+import com.example.i18n.EnglishStrings
+import com.example.i18n.HisabStrings
+
 @Database(
     entities = [
         AccountEntity::class,
@@ -17,8 +22,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecurringBillEntity::class,
         SavingsGoalEntity::class,
         JournalEntryEntity::class,
+        MonthlyReportSnapshotEntity::class,
+        SharedGroupEntity::class,
+        SharedGroupMemberEntity::class,
+        SharedGroupExpenseEntity::class,
+        SharedGroupSettlementEntity::class,
+        SharedGroupAdjustmentEntity::class,
     ],
-    version = 2,
+    version = 4,
     exportSchema = false,
 )
 abstract class HisabDatabase : RoomDatabase() {
@@ -43,6 +54,140 @@ abstract class HisabDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Upgrades schema v2 to v3 non-destructively:
+         * - Adds custom date-range and notes columns to budgets
+         * - Creates monthly_report_snapshots table for permanent historical monthly snapshots
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE budgets ADD COLUMN startDateMillis INTEGER")
+                db.execSQL("ALTER TABLE budgets ADD COLUMN endDateMillis INTEGER")
+                db.execSQL("ALTER TABLE budgets ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS monthly_report_snapshots (
+                        monthKey TEXT NOT NULL PRIMARY KEY,
+                        year INTEGER NOT NULL,
+                        monthIndex INTEGER NOT NULL,
+                        periodStartMillis INTEGER NOT NULL,
+                        periodEndMillis INTEGER NOT NULL,
+                        isPartialInitialMonth INTEGER NOT NULL DEFAULT 0,
+                        currency TEXT NOT NULL DEFAULT 'BDT',
+                        incomeMinor INTEGER NOT NULL DEFAULT 0,
+                        expenseMinor INTEGER NOT NULL DEFAULT 0,
+                        netFlowMinor INTEGER NOT NULL DEFAULT 0,
+                        savingsMinor INTEGER NOT NULL DEFAULT 0,
+                        budgetLimitMinor INTEGER NOT NULL DEFAULT 0,
+                        budgetSpentMinor INTEGER NOT NULL DEFAULT 0,
+                        transactionCount INTEGER NOT NULL DEFAULT 0,
+                        avgDailySpendMinor INTEGER NOT NULL DEFAULT 0,
+                        topCategoryId TEXT,
+                        topCategoryNameEn TEXT NOT NULL DEFAULT '',
+                        topCategoryNameBn TEXT NOT NULL DEFAULT '',
+                        topCategoryMinor INTEGER NOT NULL DEFAULT 0,
+                        categoryBreakdownJson TEXT NOT NULL DEFAULT '[]',
+                        dailySeriesJson TEXT NOT NULL DEFAULT '[]',
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_monthly_report_snapshots_year_monthIndex ON monthly_report_snapshots(year, monthIndex)")
+            }
+        }
+
+        /**
+         * Upgrades schema v3 to v4 non-destructively:
+         * adds persistent shared expense groups, members (with roles), expenses (exact minor-unit shares),
+         * partial/full settlements, and append-only adjustment audit logs.
+         */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shared_groups (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        currency TEXT NOT NULL DEFAULT 'BDT',
+                        ownerUid TEXT NOT NULL DEFAULT '',
+                        ownerName TEXT NOT NULL DEFAULT 'You',
+                        isTwoPerson INTEGER NOT NULL DEFAULT 0,
+                        memberUidsCsv TEXT NOT NULL DEFAULT '',
+                        createdAtMillis INTEGER NOT NULL DEFAULT 0,
+                        updatedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shared_group_members (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        memberKey TEXT NOT NULL,
+                        uid TEXT,
+                        displayName TEXT NOT NULL,
+                        hisabId TEXT NOT NULL DEFAULT '',
+                        role TEXT NOT NULL DEFAULT 'MEMBER',
+                        joinedAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_shared_group_members_groupId ON shared_group_members(groupId)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shared_group_expenses (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        paidByMemberKey TEXT NOT NULL,
+                        paidByName TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        splitMode TEXT NOT NULL DEFAULT 'EQUAL',
+                        sharesJson TEXT NOT NULL DEFAULT '[]',
+                        notes TEXT NOT NULL DEFAULT '',
+                        timestampMillis INTEGER NOT NULL DEFAULT 0,
+                        createdByUid TEXT NOT NULL DEFAULT ''
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_shared_group_expenses_groupId ON shared_group_expenses(groupId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_shared_group_expenses_timestampMillis ON shared_group_expenses(timestampMillis)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shared_group_settlements (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        fromMemberKey TEXT NOT NULL,
+                        fromName TEXT NOT NULL,
+                        toMemberKey TEXT NOT NULL,
+                        toName TEXT NOT NULL,
+                        amountMinor INTEGER NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        timestampMillis INTEGER NOT NULL DEFAULT 0,
+                        recordedByUid TEXT NOT NULL DEFAULT ''
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_shared_group_settlements_groupId ON shared_group_settlements(groupId)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS shared_group_adjustments (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        groupId TEXT NOT NULL,
+                        memberKey TEXT NOT NULL,
+                        memberName TEXT NOT NULL,
+                        amountDeltaMinor INTEGER NOT NULL,
+                        reason TEXT NOT NULL,
+                        actorUid TEXT NOT NULL DEFAULT '',
+                        actorName TEXT NOT NULL DEFAULT 'You',
+                        createdAtMillis INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_shared_group_adjustments_groupId ON shared_group_adjustments(groupId)")
+            }
+        }
+
         fun getInstance(context: Context): HisabDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -50,7 +195,7 @@ abstract class HisabDatabase : RoomDatabase() {
                     HisabDatabase::class.java,
                     "hisab_offline_ledger.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
@@ -81,17 +226,76 @@ object DefaultSeedData {
         CategoryEntity("cat_other_income", "Other Income", "অন্যান্য আয়", "INCOME", "savings", 0xFF4F7D63),
     )
 
-    fun defaultAccounts(currency: String = "BDT", primaryType: String = "CASH"): List<AccountEntity> {
+    fun parseCustomAccountName(primaryType: String): String? {
+        val trimmed = primaryType.trim()
+        if (!trimmed.startsWith("CUSTOM:", ignoreCase = true)) return null
+        return trimmed.substringAfter(":").trim().takeIf { it.isNotEmpty() }
+    }
+
+    fun startingAccountFor(
+        currency: String = "BDT",
+        primaryType: String = "CASH",
+        strings: HisabStrings = EnglishStrings,
+        createdAtMillis: Long = System.currentTimeMillis(),
+    ): AccountEntity? {
+        val customName = parseCustomAccountName(primaryType)
+        if (customName != null) {
+            return AccountEntity(
+                id = "acc_custom_start",
+                name = customName,
+                accountType = HisabAccountType.CUSTOM.key,
+                currency = currency,
+                openingBalanceMinor = 0L,
+                createdAtMillis = createdAtMillis,
+            )
+        }
+        return when (HisabAccountType.fromKey(primaryType)) {
+            HisabAccountType.ROCKET -> AccountEntity(
+                id = "acc_rocket",
+                name = AccountFormController.displayNameFor(HisabAccountType.ROCKET, strings),
+                accountType = HisabAccountType.ROCKET.key,
+                currency = currency,
+                openingBalanceMinor = 0L,
+                createdAtMillis = createdAtMillis,
+            )
+            HisabAccountType.SAVINGS -> AccountEntity(
+                id = "acc_savings",
+                name = AccountFormController.displayNameFor(HisabAccountType.SAVINGS, strings),
+                accountType = HisabAccountType.SAVINGS.key,
+                currency = currency,
+                openingBalanceMinor = 0L,
+                createdAtMillis = createdAtMillis,
+            )
+            HisabAccountType.CREDIT_CARD -> AccountEntity(
+                id = "acc_credit_card",
+                name = AccountFormController.displayNameFor(HisabAccountType.CREDIT_CARD, strings),
+                accountType = HisabAccountType.CREDIT_CARD.key,
+                currency = currency,
+                openingBalanceMinor = 0L,
+                createdAtMillis = createdAtMillis,
+            )
+            else -> null
+        }
+    }
+
+    fun defaultAccounts(
+        currency: String = "BDT",
+        primaryType: String = "CASH",
+        strings: HisabStrings = EnglishStrings,
+    ): List<AccountEntity> {
         val now = System.currentTimeMillis()
         val accounts = mutableListOf(
-            AccountEntity("acc_cash", "Cash", "CASH", currency, openingBalanceMinor = 0L, createdAtMillis = now),
-            AccountEntity("acc_bkash", "bKash", "BKASH", currency, openingBalanceMinor = 0L, createdAtMillis = now + 1),
-            AccountEntity("acc_nagad", "Nagad", "NAGAD", currency, openingBalanceMinor = 0L, createdAtMillis = now + 2),
-            AccountEntity("acc_bank", "Bank", "BANK", currency, openingBalanceMinor = 0L, createdAtMillis = now + 3),
+            AccountEntity("acc_cash", AccountFormController.displayNameFor(HisabAccountType.CASH, strings), HisabAccountType.CASH.key, currency, openingBalanceMinor = 0L, createdAtMillis = now),
+            AccountEntity("acc_bkash", AccountFormController.displayNameFor(HisabAccountType.BKASH, strings), HisabAccountType.BKASH.key, currency, openingBalanceMinor = 0L, createdAtMillis = now + 1),
+            AccountEntity("acc_nagad", AccountFormController.displayNameFor(HisabAccountType.NAGAD, strings), HisabAccountType.NAGAD.key, currency, openingBalanceMinor = 0L, createdAtMillis = now + 2),
+            AccountEntity("acc_bank", AccountFormController.displayNameFor(HisabAccountType.BANK, strings), HisabAccountType.BANK.key, currency, openingBalanceMinor = 0L, createdAtMillis = now + 3),
         )
-        if (primaryType == "ROCKET") {
-            accounts.add(AccountEntity("acc_rocket", "Rocket", "ROCKET", currency, openingBalanceMinor = 0L, createdAtMillis = now + 4))
-        }
+        startingAccountFor(
+            currency = currency,
+            primaryType = primaryType,
+            strings = strings,
+            createdAtMillis = now + 4,
+        )?.let { accounts.add(it) }
         return accounts
     }
 }

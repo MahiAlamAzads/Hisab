@@ -309,6 +309,9 @@ class FirestoreSyncRepository(private val db: FirebaseFirestore) {
                 "assignedMinor" to budget.assignedMinor.coerceAtLeast(0L),
                 "groupType" to budget.groupType,
                 "rollover" to budget.rollover,
+                "startDateMillis" to budget.startDateMillis,
+                "endDateMillis" to budget.endDateMillis,
+                "notes" to budget.notes.take(500),
                 "updatedAt" to FieldValue.serverTimestamp(),
             ).filterValues { it != null }.toMutableMap()
             if (existing.exists()) {

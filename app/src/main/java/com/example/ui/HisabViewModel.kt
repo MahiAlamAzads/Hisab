@@ -5,14 +5,26 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.core.BudgetAnalyticsEngine
+import com.example.core.BudgetMetrics
 import com.example.core.CsvParsedRow
+import com.example.core.DeterministicBudgetAnalysis
 import com.example.core.ExperienceProfile
 import com.example.core.ExperienceProfileCatalog
 import com.example.core.ExperienceProfileConfig
 import com.example.core.FinancialInsightsEngine
+import com.example.core.FinancialPeriodEngine
+import com.example.core.FinancialPeriodWindow
+import com.example.core.GreetingEngine
 import com.example.core.InsightItem
+import com.example.core.MonthlyReport
+import com.example.core.MonthlyReportEngine
+import com.example.core.ProfilePictureHelper
 import com.example.core.SafeToSpendBreakdown
 import com.example.core.SafeToSpendEngine
+import com.example.core.SharedExpenseEngine
+import com.example.core.MemberRemovalError
+import com.example.core.ExpenseShareEntry
 import com.example.core.TxSnapshot
 import com.example.data.HisabRepository
 import com.example.data.local.AccountEntity
@@ -21,13 +33,29 @@ import com.example.data.local.CategoryEntity
 import com.example.data.local.DebtEntity
 import com.example.data.local.HisabDatabase
 import com.example.data.local.JournalEntryEntity
+import com.example.data.local.MonthlyReportSnapshotEntity
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.RecurringBillEntity
 import com.example.data.local.SavingsGoalEntity
+import com.example.data.local.SharedGroupAdjustmentEntity
+import com.example.data.local.SharedGroupEntity
+import com.example.data.local.SharedGroupExpenseEntity
+import com.example.data.local.SharedGroupMemberEntity
+import com.example.data.local.SharedGroupSettlementEntity
 import com.example.data.local.TransactionEntity
 import com.example.data.local.UserPreferences
+import com.example.data.remote.BudgetAiAssistant
+import com.example.data.remote.BudgetAiUiState
 import com.example.data.remote.FirestoreSyncRepository
+import com.example.data.remote.FriendRequestDoc
 import com.example.data.remote.HisabAuthManager
+import com.example.data.remote.MonitoringGrantDoc
+import com.example.data.remote.MonitoringRequestDoc
+import com.example.data.remote.PublicProfileDoc
+import com.example.data.remote.SharedGroupsRemoteRepository
+import com.example.data.remote.SharedScopeSnapshot
+import com.example.data.remote.SocialRepository
+import com.example.data.remote.SocialUiSnapshot
 import com.example.i18n.AppLanguage
 import com.example.i18n.HisabStrings
 import com.example.i18n.stringsFor
@@ -41,6 +69,8 @@ import com.example.ui.theme.HisabFontId
 import com.example.ui.theme.HisabThemeId
 import com.example.ui.theme.ThemeMode
 import com.google.firebase.auth.FirebaseUser
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,6 +81,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.TimeZone
 import java.util.UUID
 
 data class HisabUiState(
@@ -68,12 +99,21 @@ data class HisabUiState(
     val safeToSpend: SafeToSpendBreakdown = SafeToSpendBreakdown(0, 0, 0, null, 30, 0),
     val budgets: List<BudgetEntity> = emptyList(),
     val budgetSpentMap: Map<String, Long> = emptyMap(),
+    val budgetMetricsMap: Map<String, BudgetMetrics> = emptyMap(),
+    val deterministicBudgetAnalysis: DeterministicBudgetAnalysis? = null,
+    val budgetAiState: BudgetAiUiState = BudgetAiUiState.Idle,
+    val activePeriodWindow: FinancialPeriodWindow = FinancialPeriodEngine.currentCalendarMonthWindow(),
+    val clockNowMillis: Long = System.currentTimeMillis(),
+    val timeZoneId: String = TimeZone.getDefault().id,
+    val greetingText: String = "",
     val debts: List<DebtEntity> = emptyList(),
     val bills: List<RecurringBillEntity> = emptyList(),
     val annualRecurringMinor: Long = 0L,
     val goals: List<SavingsGoalEntity> = emptyList(),
     val journal: List<JournalEntryEntity> = emptyList(),
     val insights: List<InsightItem> = emptyList(),
+    val monthlyReports: List<MonthlyReport> = emptyList(),
+    val monthlySnapshots: List<MonthlyReportSnapshotEntity> = emptyList(),
     val currentUser: FirebaseUser? = null,
     val isPinUnlocked: Boolean = false,
     val isSyncing: Boolean = false,
@@ -85,10 +125,39 @@ data class HisabUiState(
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
     val isTestAdMode: Boolean = true,
+    val socialState: SocialUiSnapshot = SocialUiSnapshot(),
+    val lookedUpPeer: PublicProfileDoc? = null,
+    val lookupNotFound: Boolean = false,
+    val activeSharedView: SharedScopeSnapshot? = null,
+    val sharedGroups: List<SharedGroupEntity> = emptyList(),
+    val sharedGroupMembers: List<SharedGroupMemberEntity> = emptyList(),
+    val sharedGroupExpenses: List<SharedGroupExpenseEntity> = emptyList(),
+    val sharedGroupSettlements: List<SharedGroupSettlementEntity> = emptyList(),
+    val sharedGroupAdjustments: List<SharedGroupAdjustmentEntity> = emptyList(),
     val ready: Boolean = false,
 ) {
     val profileConfig: ExperienceProfileConfig
         get() = ExperienceProfileCatalog.configFor(prefs.experienceProfile)
+    val effectiveDisplayName: String
+        get() = prefs.displayName.takeIf { it.isNotBlank() }
+            ?: currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser?.email?.substringBefore("@")
+            ?: "Hisab User"
+}
+
+private data class ClockSnapshot(
+    val hourBucketKey: String = "",
+    val timeZoneId: String = TimeZone.getDefault().id,
+    val nowMillis: Long = System.currentTimeMillis(),
+) {
+    companion object {
+        fun capture(nowMillis: Long = System.currentTimeMillis(), tz: TimeZone = TimeZone.getDefault()): ClockSnapshot {
+            val cal = Calendar.getInstance(tz).apply { timeInMillis = nowMillis }
+            val bucket = GreetingEngine.bucketFor(nowMillis, tz).name
+            val key = "${cal.get(Calendar.YEAR)}-${cal.get(Calendar.DAY_OF_YEAR)}-$bucket-${tz.id}"
+            return ClockSnapshot(hourBucketKey = key, timeZoneId = tz.id, nowMillis = nowMillis)
+        }
+    }
 }
 
 private data class BaseDataBundle(
@@ -104,6 +173,12 @@ private data class PlanDataBundle(
     val bills: List<RecurringBillEntity>,
     val goals: List<SavingsGoalEntity>,
     val journal: List<JournalEntryEntity>,
+    val snapshots: List<MonthlyReportSnapshotEntity> = emptyList(),
+    val sharedGroups: List<SharedGroupEntity> = emptyList(),
+    val sharedMembers: List<SharedGroupMemberEntity> = emptyList(),
+    val sharedExpenses: List<SharedGroupExpenseEntity> = emptyList(),
+    val sharedSettlements: List<SharedGroupSettlementEntity> = emptyList(),
+    val sharedAdjustments: List<SharedGroupAdjustmentEntity> = emptyList(),
 )
 
 private data class MetaState(
@@ -117,6 +192,11 @@ private data class MetaState(
     val profileSwitchNonce: Int = 0,
     val adAvailability: AdAvailabilityStatus = AdAvailabilityStatus.IDLE,
     val adError: String? = null,
+    val budgetAiState: BudgetAiUiState = BudgetAiUiState.Idle,
+    val socialState: SocialUiSnapshot = SocialUiSnapshot(),
+    val lookedUpPeer: PublicProfileDoc? = null,
+    val lookupNotFound: Boolean = false,
+    val activeSharedView: SharedScopeSnapshot? = null,
 )
 
 class HisabViewModel(
@@ -124,9 +204,11 @@ class HisabViewModel(
     private val prefsRepo: PreferencesRepository,
     private val cloudSync: FirestoreSyncRepository,
     private val rewardedAdController: RewardedAdController? = null,
+    private val socialRepo: SocialRepository? = null,
 ) : ViewModel() {
 
     private val metaState = MutableStateFlow(MetaState(user = HisabAuthManager.currentUser))
+    private val clockFlow = MutableStateFlow(ClockSnapshot.capture())
 
     private val baseFlow = combine(
         prefsRepo.preferences,
@@ -137,20 +219,54 @@ class HisabViewModel(
         BaseDataBundle(prefs, accounts, cats, txs)
     }
 
+    private data class SharedGroupBundle(
+        val groups: List<SharedGroupEntity> = emptyList(),
+        val members: List<SharedGroupMemberEntity> = emptyList(),
+        val expenses: List<SharedGroupExpenseEntity> = emptyList(),
+        val settlements: List<SharedGroupSettlementEntity> = emptyList(),
+        val adjustments: List<SharedGroupAdjustmentEntity> = emptyList(),
+    )
+
+    private val sharedGroupFlow = combine(
+        repository.sharedGroups,
+        repository.sharedGroupMembers,
+        repository.sharedGroupExpenses,
+        repository.sharedGroupSettlements,
+        repository.sharedGroupAdjustments,
+    ) { groups, members, expenses, settlements, adjustments ->
+        SharedGroupBundle(groups, members, expenses, settlements, adjustments)
+    }
+
     private val planFlow = combine(
-        repository.budgets,
-        repository.debts,
-        repository.bills,
-        repository.goals,
-        repository.journal,
-    ) { budgets, debts, bills, goals, journal ->
-        PlanDataBundle(budgets, debts, bills, goals, journal)
+        combine(
+            repository.budgets,
+            repository.debts,
+            repository.bills,
+            repository.goals,
+            repository.journal,
+        ) { budgets, debts, bills, goals, journal ->
+            PlanDataBundle(budgets, debts, bills, goals, journal)
+        },
+        repository.monthlySnapshots,
+        sharedGroupFlow,
+    ) { bundle, snapshots, shared ->
+        bundle.copy(
+            snapshots = snapshots,
+            sharedGroups = shared.groups,
+            sharedMembers = shared.members,
+            sharedExpenses = shared.expenses,
+            sharedSettlements = shared.settlements,
+            sharedAdjustments = shared.adjustments,
+        )
     }
 
     private data class FinancialProjection(
         val base: BaseDataBundle,
         val plan: PlanDataBundle,
+        val clock: ClockSnapshot,
         val strings: HisabStrings,
+        val greetingText: String,
+        val activePeriodWindow: FinancialPeriodWindow,
         val balances: Map<String, Long>,
         val liquidBalance: Long,
         val cardDebt: Long,
@@ -158,16 +274,21 @@ class HisabViewModel(
         val monthExpense: Long,
         val prevMonthExpense: Long,
         val budgetSpentMap: Map<String, Long>,
+        val budgetMetricsMap: Map<String, BudgetMetrics>,
+        val deterministicBudgetAnalysis: DeterministicBudgetAnalysis,
         val annualRecurring: Long,
         val safeToSpend: SafeToSpendBreakdown,
         val insights: List<InsightItem>,
+        val monthlyReports: List<MonthlyReport>,
+        val generatedSnapshots: List<MonthlyReportSnapshotEntity>,
     )
 
     private val projectionFlow = combine(
         baseFlow,
         planFlow,
-    ) { base, plan ->
-        buildProjection(base, plan)
+        clockFlow,
+    ) { base, plan, clock ->
+        buildProjection(base, plan, clock)
     }.distinctUntilChanged()
         .flowOn(Dispatchers.Default)
 
@@ -192,12 +313,21 @@ class HisabViewModel(
             safeToSpend = proj.safeToSpend,
             budgets = proj.plan.budgets,
             budgetSpentMap = proj.budgetSpentMap,
+            budgetMetricsMap = proj.budgetMetricsMap,
+            deterministicBudgetAnalysis = proj.deterministicBudgetAnalysis,
+            budgetAiState = meta.budgetAiState,
+            activePeriodWindow = proj.activePeriodWindow,
+            clockNowMillis = proj.clock.nowMillis,
+            timeZoneId = proj.clock.timeZoneId,
+            greetingText = proj.greetingText,
             debts = proj.plan.debts,
             bills = proj.plan.bills,
             annualRecurringMinor = proj.annualRecurring,
             goals = proj.plan.goals,
             journal = proj.plan.journal,
             insights = proj.insights,
+            monthlyReports = proj.monthlyReports,
+            monthlySnapshots = proj.plan.snapshots,
             currentUser = meta.user,
             isPinUnlocked = pinOk,
             isSyncing = meta.isSyncing,
@@ -209,6 +339,15 @@ class HisabViewModel(
             adAvailability = meta.adAvailability,
             adError = meta.adError,
             isTestAdMode = rewardedAdController?.isTestMode ?: true,
+            socialState = meta.socialState,
+            lookedUpPeer = meta.lookedUpPeer,
+            lookupNotFound = meta.lookupNotFound,
+            activeSharedView = meta.activeSharedView,
+            sharedGroups = proj.plan.sharedGroups,
+            sharedGroupMembers = proj.plan.sharedMembers,
+            sharedGroupExpenses = proj.plan.sharedExpenses,
+            sharedGroupSettlements = proj.plan.sharedSettlements,
+            sharedGroupAdjustments = proj.plan.sharedAdjustments,
             ready = true,
         )
     }.distinctUntilChanged()
@@ -221,6 +360,14 @@ class HisabViewModel(
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
+            prefsRepo.ensureFirstTrackingDateInitialized(System.currentTimeMillis())
+        }
+        viewModelScope.launch {
+            projectionFlow.collect { proj ->
+                runCatching {
+                    repository.syncMonthlySnapshots(proj.generatedSnapshots)
+                }
+            }
         }
         rewardedAdController?.let { controller ->
             viewModelScope.launch {
@@ -236,27 +383,52 @@ class HisabViewModel(
         }
     }
 
+    fun refreshClock(nowMillis: Long = System.currentTimeMillis(), timeZone: TimeZone = TimeZone.getDefault()) {
+        val next = ClockSnapshot.capture(nowMillis, timeZone)
+        if (next.hourBucketKey != clockFlow.value.hourBucketKey) {
+            clockFlow.value = next
+        }
+    }
+
     /**
      * Derives immutable dashboard, ledger, budget, and insight projections from Room flows
      * using exact integer minor units and precomputed month timestamp boundaries.
      */
-    private fun buildProjection(base: BaseDataBundle, plan: PlanDataBundle): FinancialProjection {
+    private fun buildProjection(
+        base: BaseDataBundle,
+        plan: PlanDataBundle,
+        clock: ClockSnapshot,
+    ): FinancialProjection {
         val prefs = base.prefs
         val strings = stringsFor(prefs.language)
         val catsById = base.categories.associateBy { it.id }
+        val tz = TimeZone.getTimeZone(clock.timeZoneId)
+        val now = clock.nowMillis
 
-        val curMonthStart = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val curMonthStartMillis = curMonthStart.timeInMillis
-        val curMonthEndMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, 1) }.timeInMillis
-        val prevMonthStartMillis = (curMonthStart.clone() as Calendar).apply { add(Calendar.MONTH, -1) }.timeInMillis
+        val earliestTx = base.transactions.minOfOrNull { it.txTimestampMillis }
+        val effectiveFirstDate = listOfNotNull(
+            prefs.firstTrackingDateMillis.takeIf { it > 0L },
+            earliestTx?.takeIf { it > 0L },
+        ).minOrNull()
 
-        // Single pass over all transactions for balances, monthly totals, and budget spend aggregation
+        val activeCalendarPeriod = FinancialPeriodEngine.currentCalendarMonthWindow(
+            nowMillis = now,
+            firstTrackingDateMillis = effectiveFirstDate,
+            timeZone = tz,
+        )
+        val prevCalendarPeriod = FinancialPeriodEngine.previousCalendarMonthWindow(
+            year = activeCalendarPeriod.year,
+            monthIndex1Based = activeCalendarPeriod.monthIndex,
+            monthsBack = 1,
+            firstTrackingDateMillis = effectiveFirstDate,
+            nowMillis = now,
+            timeZone = tz,
+        )
+        val curMonthStartMillis = activeCalendarPeriod.startMillis
+        val curMonthEndMillis = activeCalendarPeriod.endExclusiveMillis
+        val prevMonthStartMillis = prevCalendarPeriod.startMillis
+        val prevMonthEndMillis = prevCalendarPeriod.endExclusiveMillis
+
         val balances = HashMap<String, Long>(base.accounts.size * 2)
         for (acc in base.accounts) {
             balances[acc.id] = acc.openingBalanceMinor
@@ -265,8 +437,6 @@ class HisabViewModel(
         var monthIncome = 0L
         var monthExpense = 0L
         var prevMonthExpense = 0L
-        var overallCurMonthExpense = 0L
-        val expenseByCategory = HashMap<String, Long>(base.categories.size * 2)
 
         for (tx in base.transactions) {
             val amt = tx.reportingAmountMinor
@@ -295,12 +465,8 @@ class HisabViewModel(
                     monthIncome += amt
                 } else if (tx.txType == "EXPENSE") {
                     monthExpense += amt
-                    overallCurMonthExpense += amt
-                    tx.categoryId?.let { catId ->
-                        expenseByCategory[catId] = (expenseByCategory[catId] ?: 0L) + amt
-                    }
                 }
-            } else if (ts in prevMonthStartMillis until curMonthStartMillis && tx.txType == "EXPENSE") {
+            } else if (ts in prevMonthStartMillis until prevMonthEndMillis && tx.txType == "EXPENSE") {
                 prevMonthExpense += amt
             }
         }
@@ -318,19 +484,40 @@ class HisabViewModel(
             }
         }
 
-        val budgetSpentMap = plan.budgets.associate { b ->
-            val spent = if (b.categoryId == null) overallCurMonthExpense else (expenseByCategory[b.categoryId] ?: 0L)
-            b.id to spent
+        val budgetMetricsList = plan.budgets.map { b ->
+            BudgetAnalyticsEngine.computeBudgetMetrics(
+                budget = b,
+                transactions = base.transactions,
+                bills = plan.bills,
+                paydayStartDay = prefs.budgetCycleStartDay,
+                firstTrackingDateMillis = effectiveFirstDate,
+                nowMillis = now,
+                timeZone = tz,
+            )
+        }
+        val budgetMetricsMap = budgetMetricsList.associateBy { it.budget.id }
+        val budgetSpentMap = budgetMetricsList.associate { it.budget.id to it.spentMinor }
+
+        val overallMetric = budgetMetricsList.firstOrNull { it.budget.categoryId == null }
+        val overallRemaining = overallMetric?.remainingMinor
+        val budgetCyclePeriod = if (prefs.budgetCycleStartDay > 1) {
+            FinancialPeriodEngine.paydayBudgetCycleWindow(
+                paydayDay = prefs.budgetCycleStartDay,
+                nowMillis = now,
+                firstTrackingDateMillis = effectiveFirstDate,
+                timeZone = tz,
+            )
+        } else {
+            activeCalendarPeriod
         }
 
-        val overallBudget = plan.budgets.firstOrNull { it.categoryId == null }
-        val overallRemaining = overallBudget?.let { (it.limitMinor - (budgetSpentMap[it.id] ?: 0L)) }
-
-        val now = System.currentTimeMillis()
         val thirtyDaysMs = 30L * 24 * 60 * 60 * 1000
-        val upcomingBillsMinor = plan.bills
-            .filter { it.active && it.billType == "EXPENSE" && it.nextDueMillis <= now + thirtyDaysMs }
-            .sumOf { it.amountMinor }
+        val billsInScope = if (overallMetric != null) {
+            overallMetric.upcomingBillsInWindow
+        } else {
+            plan.bills.filter { it.active && it.billType == "EXPENSE" && it.nextDueMillis <= now + thirtyDaysMs }
+        }
+        val upcomingBillsMinor = billsInScope.sumOf { it.amountMinor }
 
         val annualRecurring = plan.bills
             .filter { it.active && it.billType == "EXPENSE" }
@@ -344,7 +531,7 @@ class HisabViewModel(
             }
 
         val savingsReserved = plan.goals.filter { !it.completed }.sumOf {
-            (it.targetMinor - it.savedMinor).coerceAtLeast(0L) / 6L // gentle monthly reserve estimate
+            (it.targetMinor - it.savedMinor).coerceAtLeast(0L) / 6L
         }.coerceAtMost(liquidBalance.coerceAtLeast(0L) / 2L)
 
         val safeToSpend = SafeToSpendEngine.calculate(
@@ -353,6 +540,21 @@ class HisabViewModel(
             savingsReserveMinor = savingsReserved,
             overallBudgetRemainingMinor = overallRemaining,
             nowMillis = now,
+            daysRemainingOverride = overallMetric?.remainingDays?.coerceAtLeast(1) ?: budgetCyclePeriod.remainingDaysInWindow.coerceAtLeast(1),
+            totalDaysOverride = overallMetric?.totalDays ?: budgetCyclePeriod.totalDaysInWindow,
+            activeBudgetName = overallMetric?.budget?.name,
+            upcomingBillsCount = billsInScope.size,
+            onTrack = overallMetric?.onTrack ?: true,
+            timeZone = tz,
+        )
+
+        val deterministicAnalysis = BudgetAnalyticsEngine.buildAnalysisSummary(
+            budgets = plan.budgets,
+            metrics = budgetMetricsList,
+            transactions = base.transactions,
+            categories = base.categories,
+            nowMillis = now,
+            timeZone = tz,
         )
 
         val txSnapshots = currentMonthTxs.map { tx ->
@@ -378,10 +580,45 @@ class HisabViewModel(
             annualRecurringMinor = annualRecurring,
         )
 
+        val greetingText = GreetingEngine.greetingFor(strings, nowMillis = now, timeZone = tz)
+
+        val userMemberKeys = buildSet {
+            add("self")
+            metaState.value.user?.uid?.takeIf { it.isNotBlank() }?.let { add(it) }
+            val selfNameKey = SharedExpenseEngine.sanitizeMemberKey(
+                prefs.displayName.ifBlank { metaState.value.user?.displayName ?: "You" }
+            )
+            add(selfNameKey)
+            plan.sharedMembers.filter { it.role == SharedExpenseEngine.ROLE_OWNER }.forEach { add(it.memberKey) }
+        }
+        val monthlyReports = MonthlyReportEngine.computeAllMonthlyReports(
+            transactions = base.transactions,
+            budgets = plan.budgets,
+            categories = base.categories,
+            persistedSnapshots = plan.snapshots,
+            firstTrackingDateMillis = effectiveFirstDate,
+            nowMillis = now,
+            timeZone = tz,
+            sharedExpenseUserShareInRange = { start, end ->
+                SharedExpenseEngine.computePersonalShareInRange(
+                    userMemberKeys = userMemberKeys,
+                    expenses = plan.sharedExpenses,
+                    startMillis = start,
+                    endExclusiveMillis = end,
+                )
+            },
+        )
+        val generatedSnapshots = monthlyReports.map { report ->
+            MonthlyReportEngine.toSnapshotEntity(report, prefs.defaultCurrency)
+        }
+
         return FinancialProjection(
             base = base,
             plan = plan,
+            clock = clock,
             strings = strings,
+            greetingText = greetingText,
+            activePeriodWindow = activeCalendarPeriod,
             balances = balances,
             liquidBalance = liquidBalance,
             cardDebt = cardDebt,
@@ -389,9 +626,13 @@ class HisabViewModel(
             monthExpense = monthExpense,
             prevMonthExpense = prevMonthExpense,
             budgetSpentMap = budgetSpentMap,
+            budgetMetricsMap = budgetMetricsMap,
+            deterministicBudgetAnalysis = deterministicAnalysis,
             annualRecurring = annualRecurring,
             safeToSpend = safeToSpend,
             insights = insights,
+            monthlyReports = monthlyReports,
+            generatedSnapshots = generatedSnapshots,
         )
     }
 
@@ -401,7 +642,309 @@ class HisabViewModel(
         if (user != null) {
             viewModelScope.launch {
                 prefsRepo.setGuestMode(false)
+                ensureHisabIdClaimed()
+                refreshSocialState()
             }
+        } else {
+            metaState.value = metaState.value.copy(
+                socialState = SocialUiSnapshot(),
+                lookedUpPeer = null,
+                lookupNotFound = false,
+                activeSharedView = null,
+            )
+        }
+    }
+
+    private fun currentPublicProfile(): PublicProfileDoc {
+        val state = uiState.value
+        val uid = state.currentUser?.uid ?: ""
+        val hid = state.socialState.myHisabId.ifBlank { state.prefs.hisabId }
+        return PublicProfileDoc(
+            uid = uid,
+            hisabId = hid,
+            displayName = state.effectiveDisplayName,
+            photoDataUri = state.prefs.customAvatarDataUri,
+            monitoringEnabled = state.prefs.monitoringEnabled,
+        )
+    }
+
+    fun updateDisplayName(name: String) {
+        val clean = name.trim().take(60)
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            prefsRepo.setDisplayName(clean)
+            if (metaState.value.user != null) {
+                val p = uiState.value.prefs
+                socialRepo?.ensureHisabIdAndProfile(
+                    displayName = clean,
+                    photoDataUri = p.customAvatarDataUri,
+                    monitoringEnabled = p.monitoringEnabled,
+                    localCachedId = p.hisabId,
+                )
+            }
+        }
+    }
+
+    fun updateProfilePhoto(context: Context, uri: android.net.Uri) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val s = uiState.value.strings
+            ProfilePictureHelper.compressUriToDataUri(context, uri)
+                .onSuccess { dataUri ->
+                    prefsRepo.setCustomAvatarDataUri(dataUri)
+                    if (metaState.value.user != null) {
+                        val st = uiState.value
+                        socialRepo?.ensureHisabIdAndProfile(
+                            displayName = st.effectiveDisplayName,
+                            photoDataUri = dataUri,
+                            monitoringEnabled = st.prefs.monitoringEnabled,
+                            localCachedId = st.prefs.hisabId,
+                        )
+                    }
+                    metaState.value = metaState.value.copy(statusBanner = s.avatarUpdatedMsg)
+                }
+                .onFailure { err ->
+                    metaState.value = metaState.value.copy(statusBanner = err.localizedMessage ?: s.failedRetryLabel)
+                }
+        }
+    }
+
+    fun removeProfilePhoto() {
+        viewModelScope.launch {
+            val s = uiState.value.strings
+            prefsRepo.setCustomAvatarDataUri("")
+            if (metaState.value.user != null) {
+                val st = uiState.value
+                socialRepo?.ensureHisabIdAndProfile(
+                    displayName = st.effectiveDisplayName,
+                    photoDataUri = "",
+                    monitoringEnabled = st.prefs.monitoringEnabled,
+                    localCachedId = st.prefs.hisabId,
+                )
+            }
+            metaState.value = metaState.value.copy(statusBanner = s.avatarRemovedMsg)
+        }
+    }
+
+    fun ensureHisabIdClaimed() {
+        val repo = socialRepo ?: return
+        if (metaState.value.user == null) return
+        viewModelScope.launch {
+            val st = uiState.value
+            repo.ensureHisabIdAndProfile(
+                displayName = st.effectiveDisplayName,
+                photoDataUri = st.prefs.customAvatarDataUri,
+                monitoringEnabled = st.prefs.monitoringEnabled,
+                localCachedId = st.prefs.hisabId,
+            ).onSuccess { claimed ->
+                prefsRepo.setHisabId(claimed)
+                metaState.value = metaState.value.copy(
+                    socialState = metaState.value.socialState.copy(myHisabId = claimed),
+                )
+            }
+        }
+    }
+
+    fun refreshSocialState() {
+        val repo = socialRepo ?: return
+        if (metaState.value.user == null) return
+        viewModelScope.launch {
+            metaState.value = metaState.value.copy(socialState = metaState.value.socialState.copy(isLoading = true))
+            val cachedId = uiState.value.prefs.hisabId
+            repo.loadSocialState(cachedId)
+                .onSuccess { snap ->
+                    if (snap.myHisabId.isNotBlank() && snap.myHisabId != cachedId) {
+                        prefsRepo.setHisabId(snap.myHisabId)
+                    }
+                    metaState.value = metaState.value.copy(socialState = snap)
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(socialState = metaState.value.socialState.copy(isLoading = false))
+                }
+        }
+    }
+
+    fun lookupFriendByHisabId(rawId: String) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.lookupUserByHisabId(rawId)
+                .onSuccess { profile ->
+                    metaState.value = metaState.value.copy(
+                        lookedUpPeer = profile,
+                        lookupNotFound = profile == null,
+                    )
+                }
+                .onFailure {
+                    metaState.value = metaState.value.copy(lookedUpPeer = null, lookupNotFound = true)
+                }
+        }
+    }
+
+    fun clearPeerLookup() {
+        metaState.value = metaState.value.copy(lookedUpPeer = null, lookupNotFound = false)
+    }
+
+    fun sendFriendRequest(target: PublicProfileDoc) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            val s = uiState.value.strings
+            repo.sendFriendRequest(currentPublicProfile(), target)
+                .onSuccess {
+                    metaState.value = metaState.value.copy(
+                        lookedUpPeer = null,
+                        lookupNotFound = false,
+                        statusBanner = s.friendRequestSentMsg,
+                    )
+                    refreshSocialState()
+                }
+                .onFailure { err ->
+                    metaState.value = metaState.value.copy(statusBanner = err.localizedMessage ?: s.failedRetryLabel)
+                }
+        }
+    }
+
+    fun respondFriendRequest(req: FriendRequestDoc, accept: Boolean) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.respondFriendRequest(req, accept)
+            refreshSocialState()
+        }
+    }
+
+    fun cancelFriendRequest(reqId: String) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.cancelFriendRequest(reqId)
+            refreshSocialState()
+        }
+    }
+
+    fun unfriend(friendUid: String) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.unfriend(friendUid)
+            refreshSocialState()
+        }
+    }
+
+    fun blockUser(targetUid: String) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.blockUser(targetUid)
+            refreshSocialState()
+        }
+    }
+
+    fun unblockUser(targetUid: String) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.unblockUser(targetUid)
+            refreshSocialState()
+        }
+    }
+
+    fun setMonitoringEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val st = uiState.value
+            prefsRepo.setMonitoringEnabled(enabled)
+            val repo = socialRepo
+            if (repo != null && st.currentUser != null) {
+                if (!enabled) {
+                    repo.disableMonitoringAndRevokeAll()
+                } else {
+                    repo.ensureHisabIdAndProfile(
+                        displayName = st.effectiveDisplayName,
+                        photoDataUri = st.prefs.customAvatarDataUri,
+                        monitoringEnabled = true,
+                        localCachedId = st.prefs.hisabId,
+                    )
+                    val curBudgetSummary = if (st.budgets.isEmpty()) {
+                        "No active budgets shared"
+                    } else {
+                        "${st.budgets.size} budget(s) tracked"
+                    }
+                    val curPeriodSummary = "Period ${st.activePeriodWindow.monthKey}: ${st.monthlyReports.firstOrNull()?.transactionCount ?: 0} entries"
+                    repo.publishScopedSharedSummary(
+                        groupsSummary = "Shared groups summary active",
+                        budgetsSummary = curBudgetSummary,
+                        periodSummary = curPeriodSummary,
+                    )
+                }
+                refreshSocialState()
+            }
+            metaState.value = metaState.value.copy(statusBanner = st.strings.monitoringStatusUpdated)
+        }
+    }
+
+    fun sendMonitoringRequest(target: PublicProfileDoc, scopes: List<String>) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.sendMonitoringRequest(currentPublicProfile(), target, scopes)
+                .onSuccess { refreshSocialState() }
+                .onFailure { err ->
+                    metaState.value = metaState.value.copy(statusBanner = err.localizedMessage ?: uiState.value.strings.failedRetryLabel)
+                }
+        }
+    }
+
+    fun approveMonitoringRequest(req: MonitoringRequestDoc, scopes: List<String>) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.approveMonitoringRequest(req, scopes)
+                .onSuccess {
+                    metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.monitoringStatusUpdated)
+                    refreshSocialState()
+                }
+        }
+    }
+
+    fun rejectMonitoringRequest(req: MonitoringRequestDoc) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.rejectMonitoringRequest(req)
+            refreshSocialState()
+        }
+    }
+
+    fun updateGrantScopes(grant: MonitoringGrantDoc, scopes: List<String>) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.updateGrantScopes(grant, scopes)
+            metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.monitoringStatusUpdated)
+            refreshSocialState()
+        }
+    }
+
+    fun revokeGrant(grant: MonitoringGrantDoc) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.revokeGrant(grant)
+            metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.monitoringStatusUpdated)
+            refreshSocialState()
+        }
+    }
+
+    fun openPermittedSharedView(grant: MonitoringGrantDoc) {
+        val repo = socialRepo ?: return
+        viewModelScope.launch {
+            repo.fetchPermittedSharedView(grant)
+                .onSuccess { snap ->
+                    metaState.value = metaState.value.copy(activeSharedView = snap)
+                    refreshSocialState()
+                }
+                .onFailure { err ->
+                    metaState.value = metaState.value.copy(statusBanner = err.localizedMessage ?: uiState.value.strings.failedRetryLabel)
+                }
+        }
+    }
+
+    fun closePermittedSharedView() {
+        metaState.value = metaState.value.copy(activeSharedView = null)
+    }
+
+    fun setNotificationsConfig(bills: Boolean, budgets: Boolean, social: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setNotificationsConfig(bills, budgets, social)
+            metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.notificationsConfigSaved)
         }
     }
 
@@ -464,7 +1007,42 @@ class HisabViewModel(
     fun setPrivacyMode(enabled: Boolean) = viewModelScope.launch { prefsRepo.setPrivacyMode(enabled) }
     fun setZeroBased(enabled: Boolean) = viewModelScope.launch { prefsRepo.setZeroBasedBudgeting(enabled) }
     fun setReducedMotion(enabled: Boolean) = viewModelScope.launch { prefsRepo.setReducedMotion(enabled) }
+    fun setBudgetCycleStartDay(day: Int) = viewModelScope.launch { prefsRepo.setBudgetCycleStartDay(day) }
     fun toggleFavoriteId(id: String) = viewModelScope.launch { prefsRepo.toggleFavoriteId(id) }
+
+    fun analyzeBudgetsWithAi() {
+        val current = uiState.value
+        val analysis = current.deterministicBudgetAnalysis ?: return
+        if (current.budgets.isEmpty()) return
+        viewModelScope.launch {
+            metaState.value = metaState.value.copy(budgetAiState = BudgetAiUiState.Loading)
+            try {
+                val advice = BudgetAiAssistant.analyze(
+                    analysis = analysis,
+                    currencyCode = current.prefs.defaultCurrency,
+                    language = current.prefs.language,
+                    useBanglaDigits = current.prefs.useBanglaDigits,
+                    onStreamProgress = { chars ->
+                        metaState.value = metaState.value.copy(
+                            budgetAiState = BudgetAiUiState.Streaming(chars)
+                        )
+                    },
+                )
+                metaState.value = metaState.value.copy(
+                    budgetAiState = BudgetAiUiState.Success(advice, System.currentTimeMillis())
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("HisabViewModel", "Budget AI analysis failed", e)
+                metaState.value = metaState.value.copy(
+                    budgetAiState = BudgetAiUiState.Error(
+                        e.localizedMessage ?: "Unable to analyze budgets right now."
+                    )
+                )
+            }
+        }
+    }
 
     fun setExperienceProfile(profile: ExperienceProfile, triggerAnimation: Boolean = true) {
         viewModelScope.launch {
@@ -601,8 +1179,8 @@ class HisabViewModel(
         profile: ExperienceProfile = ExperienceProfile.PERSONAL,
     ) {
         viewModelScope.launch {
-            val cur = uiState.value.prefs.defaultCurrency
-            repository.ensureSeeded(cur, startingAccountType)
+            val current = uiState.value
+            repository.ensureSeeded(current.prefs.defaultCurrency, startingAccountType, current.strings)
             prefsRepo.completeOnboarding(guestMode, profile)
         }
     }
@@ -639,6 +1217,7 @@ class HisabViewModel(
         viewModelScope.launch {
             repository.saveTransaction(tx)
             prefsRepo.rememberLastEntryDefaults(tx.accountId, tx.categoryId)
+            prefsRepo.ensureFirstTrackingDateInitialized(tx.txTimestampMillis)
             metaState.value = metaState.value.copy(statusBanner = uiState.value.strings.transactionSaved)
         }
     }
@@ -742,6 +1321,220 @@ class HisabViewModel(
     fun saveJournal(entry: JournalEntryEntity) = viewModelScope.launch { repository.saveJournal(entry) }
     fun deleteJournal(id: String) = viewModelScope.launch { repository.deleteJournal(id) }
 
+    // Shared Expense Groups CRUD with role checks & append-only adjustment logs
+    fun createSharedGroup(
+        name: String,
+        isTwoPerson: Boolean,
+        otherMemberNames: List<String>,
+        linkedFriendUids: Map<String, Pair<String, String>> = emptyMap(), // name -> (uid, hisabId)
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isBlank()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            val ownerUid = st.currentUser?.uid ?: ""
+            val ownerName = st.effectiveDisplayName
+            val ownerKey = if (ownerUid.isNotBlank()) ownerUid else "self"
+            val groupId = "grp_${UUID.randomUUID().toString().replace("-", "").take(12)}"
+            val now = System.currentTimeMillis()
+            val ownerMember = SharedGroupMemberEntity(
+                id = "mem_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+                groupId = groupId,
+                memberKey = ownerKey,
+                uid = ownerUid.takeIf { it.isNotBlank() },
+                displayName = ownerName,
+                hisabId = st.socialState.myHisabId.ifBlank { st.prefs.hisabId },
+                role = SharedExpenseEngine.ROLE_OWNER,
+                joinedAtMillis = now,
+            )
+            val otherMembers = otherMemberNames
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(ownerName, ignoreCase = true) }
+                .distinct()
+                .let { if (isTwoPerson) it.take(1) else it }
+                .mapIndexed { idx, mName ->
+                    val friendMeta = linkedFriendUids[mName]
+                    val mKey = SharedExpenseEngine.sanitizeMemberKey(mName, friendMeta?.first)
+                    SharedGroupMemberEntity(
+                        id = "mem_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+                        groupId = groupId,
+                        memberKey = mKey,
+                        uid = friendMeta?.first?.takeIf { it.isNotBlank() },
+                        displayName = mName,
+                        hisabId = friendMeta?.second.orEmpty(),
+                        role = SharedExpenseEngine.ROLE_MEMBER,
+                        joinedAtMillis = now + idx + 1,
+                    )
+                }
+            val group = SharedGroupEntity(
+                id = groupId,
+                name = cleanName,
+                currency = st.prefs.defaultCurrency,
+                ownerUid = ownerUid,
+                ownerName = ownerName,
+                isTwoPerson = isTwoPerson,
+                createdAtMillis = now,
+                updatedAtMillis = now,
+            )
+            repository.saveSharedGroup(group, listOf(ownerMember) + otherMembers)
+        }
+    }
+
+    fun addSharedGroupMember(
+        group: SharedGroupEntity,
+        displayName: String,
+        uid: String? = null,
+        hisabId: String = "",
+    ) {
+        val clean = displayName.trim()
+        if (clean.isBlank()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            val existing = st.sharedGroupMembers.filter { it.groupId == group.id }
+            val memberKey = SharedExpenseEngine.sanitizeMemberKey(clean, uid)
+            if (existing.any { it.memberKey == memberKey }) return@launch
+            val member = SharedGroupMemberEntity(
+                id = "mem_${UUID.randomUUID().toString().replace("-", "").take(10)}",
+                groupId = group.id,
+                memberKey = memberKey,
+                uid = uid?.takeIf { it.isNotBlank() },
+                displayName = clean,
+                hisabId = hisabId,
+                role = SharedExpenseEngine.ROLE_MEMBER,
+                joinedAtMillis = System.currentTimeMillis(),
+            )
+            val allUids = (existing.mapNotNull { it.uid } + listOfNotNull(uid)).filter { it.isNotBlank() }.distinct()
+            repository.saveSharedGroupMember(member, group, allUids)
+        }
+    }
+
+    fun removeSharedGroupMember(group: SharedGroupEntity, member: SharedGroupMemberEntity) {
+        viewModelScope.launch {
+            val st = uiState.value
+            val s = st.strings
+            val members = st.sharedGroupMembers.filter { it.groupId == group.id }
+            val expenses = st.sharedGroupExpenses.filter { it.groupId == group.id }
+            val settlements = st.sharedGroupSettlements.filter { it.groupId == group.id }
+            val adjustments = st.sharedGroupAdjustments.filter { it.groupId == group.id }
+            val snap = SharedExpenseEngine.computeGroupSummary(group.id, members, expenses, settlements, adjustments)
+            val targetBal = snap.memberSummaries.firstOrNull { it.member.id == member.id }
+            val myUid = st.currentUser?.uid ?: ""
+            val actorRole = if (group.ownerUid.isBlank() || group.ownerUid == myUid) {
+                SharedExpenseEngine.ROLE_OWNER
+            } else {
+                members.firstOrNull { it.uid == myUid }?.role ?: SharedExpenseEngine.ROLE_MEMBER
+            }
+            when (SharedExpenseEngine.validateRemoveMember(actorRole, member, targetBal)) {
+                com.example.core.MemberRemovalError.NOT_OWNER -> {
+                    metaState.value = metaState.value.copy(statusBanner = s.ownerOnlyActionMsg)
+                }
+                com.example.core.MemberRemovalError.CANNOT_REMOVE_OWNER -> {
+                    metaState.value = metaState.value.copy(statusBanner = s.ownerOnlyActionMsg)
+                }
+                com.example.core.MemberRemovalError.UNSETTLED_BALANCE -> {
+                    metaState.value = metaState.value.copy(statusBanner = s.cannotRemoveUnsettledMsg)
+                }
+                com.example.core.MemberRemovalError.NONE -> {
+                    val remainingUids = members.filterNot { it.id == member.id }.mapNotNull { it.uid }.filter { it.isNotBlank() }
+                    repository.removeSharedGroupMember(member.id, group, remainingUids)
+                    metaState.value = metaState.value.copy(statusBanner = s.memberRemovedMsg)
+                }
+            }
+        }
+    }
+
+    fun addSharedGroupExpense(
+        group: SharedGroupEntity,
+        title: String,
+        paidBy: SharedGroupMemberEntity,
+        amountMinor: Long,
+        splitMode: String,
+        shares: List<ExpenseShareEntry>,
+        notes: String = "",
+    ) {
+        if (amountMinor <= 0L || shares.isEmpty()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            val validShares = if (splitMode == SharedExpenseEngine.SPLIT_CUSTOM) {
+                if (!SharedExpenseEngine.validateCustomShares(amountMinor, shares)) return@launch
+                shares
+            } else {
+                shares
+            }
+            val exp = SharedGroupExpenseEntity(
+                id = "sexp_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                groupId = group.id,
+                title = title.trim().ifBlank { st.strings.sharedExpenseDefaultTitle },
+                paidByMemberKey = paidBy.memberKey,
+                paidByName = paidBy.displayName,
+                amountMinor = amountMinor,
+                splitMode = splitMode,
+                sharesJson = SharedExpenseEngine.serializeShares(validShares),
+                notes = notes.trim(),
+                timestampMillis = System.currentTimeMillis(),
+                createdByUid = st.currentUser?.uid.orEmpty(),
+            )
+            repository.saveSharedGroupExpense(exp)
+        }
+    }
+
+    fun deleteSharedGroupExpense(expenseId: String) = viewModelScope.launch {
+        repository.deleteSharedGroupExpense(expenseId)
+    }
+
+    fun recordSharedSettlement(
+        group: SharedGroupEntity,
+        fromMember: SharedGroupMemberEntity,
+        toMember: SharedGroupMemberEntity,
+        amountMinor: Long,
+        note: String = "",
+    ) {
+        if (amountMinor <= 0L || fromMember.memberKey == toMember.memberKey) return
+        viewModelScope.launch {
+            val st = uiState.value
+            val settlement = SharedGroupSettlementEntity(
+                id = "set_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                groupId = group.id,
+                fromMemberKey = fromMember.memberKey,
+                fromName = fromMember.displayName,
+                toMemberKey = toMember.memberKey,
+                toName = toMember.displayName,
+                amountMinor = amountMinor,
+                note = note.trim(),
+                timestampMillis = System.currentTimeMillis(),
+                recordedByUid = st.currentUser?.uid.orEmpty(),
+            )
+            repository.saveSharedGroupSettlement(settlement)
+            metaState.value = metaState.value.copy(statusBanner = st.strings.settlementRecordedMsg)
+        }
+    }
+
+    fun addSharedBalanceAdjustment(
+        group: SharedGroupEntity,
+        member: SharedGroupMemberEntity,
+        amountDeltaMinor: Long,
+        reason: String,
+    ) {
+        val cleanReason = reason.trim()
+        if (amountDeltaMinor == 0L || cleanReason.isBlank()) return
+        viewModelScope.launch {
+            val st = uiState.value
+            val adj = SharedGroupAdjustmentEntity(
+                id = "adj_${UUID.randomUUID().toString().replace("-", "").take(12)}",
+                groupId = group.id,
+                memberKey = member.memberKey,
+                memberName = member.displayName,
+                amountDeltaMinor = amountDeltaMinor,
+                reason = cleanReason,
+                actorUid = st.currentUser?.uid.orEmpty(),
+                actorName = st.effectiveDisplayName,
+                createdAtMillis = System.currentTimeMillis(),
+            )
+            repository.appendSharedGroupAdjustment(adj)
+            metaState.value = metaState.value.copy(statusBanner = st.strings.adjustmentRecordedMsg)
+        }
+    }
+
     fun importCsv(rows: List<CsvParsedRow>, accountId: String) {
         viewModelScope.launch {
             val current = uiState.value
@@ -761,10 +1554,12 @@ class HisabViewModel(
                 val appCtx = context.applicationContext
                 val db = HisabDatabase.getInstance(appCtx)
                 val cloud = FirestoreSyncRepository(appCtx)
-                val repo = HisabRepository(db.hisabDao(), cloud)
+                val sharedRemote = SharedGroupsRemoteRepository(appCtx)
+                val repo = HisabRepository(db.hisabDao(), cloud, sharedRemote)
                 val prefs = PreferencesRepository(appCtx)
                 val adManager = AdMobRewardedAdManager(appCtx)
-                return HisabViewModel(repo, prefs, cloud, adManager) as T
+                val social = SocialRepository(appCtx)
+                return HisabViewModel(repo, prefs, cloud, adManager, social) as T
             }
         }
     }

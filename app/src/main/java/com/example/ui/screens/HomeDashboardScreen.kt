@@ -81,6 +81,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.ExperienceProfileCatalog
+import com.example.core.FinancialPeriodEngine
+import com.example.core.GreetingEngine
 import com.example.core.HomeQuickActionId
 import com.example.core.HomeWidgetId
 import com.example.core.MoneyMath
@@ -94,6 +96,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
 import com.example.R
 import com.example.ui.components.HisabAccountBadge
+import com.example.ui.components.HisabAvatar
 import com.example.ui.components.HisabCard
 import com.example.ui.components.HisabChartContainer
 import com.example.ui.components.HisabChartTableRow
@@ -136,6 +139,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 private data class HomeAlert(
     val title: String,
@@ -203,15 +207,9 @@ fun HomeDashboardScreen(
         state.transactions.filter { it.accountId == acc.id || it.toAccountId == acc.id }
     }
 
-    val monthRange = remember {
-        val start = Calendar.getInstance().apply {
-            set(Calendar.DAY_OF_MONTH, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        start
+    val activeTz = remember(state.timeZoneId) { TimeZone.getTimeZone(state.timeZoneId) }
+    val monthRange = remember(state.activePeriodWindow.startMillis) {
+        state.activePeriodWindow.startMillis
     }
 
     val heroBalanceMinor = remember(selectedAccount, state.liquidBalanceMinor, state.accountBalances) {
@@ -241,13 +239,8 @@ fun HomeDashboardScreen(
             .sumOf { if (selectedAccount.currency == cur) it.reportingAmountMinor else it.amountMinor }
     }
 
-    val greeting = remember(s) {
-        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        when {
-            hour < 12 -> s.greetingMorning
-            hour < 17 -> s.greetingAfternoon
-            else -> s.greetingEvening
-        }
+    val greeting = state.greetingText.ifBlank {
+        GreetingEngine.greetingFor(s, state.clockNowMillis, activeTz)
     }
 
     val alerts = remember(state.budgets, state.budgetSpentMap, state.bills, cur, bnDigits, masked) {
@@ -290,12 +283,15 @@ fun HomeDashboardScreen(
         list
     }
 
-    val overviewStats = remember(scopedTransactions, overviewRange) {
+    val overviewStats = remember(scopedTransactions, overviewRange, state.clockNowMillis, state.timeZoneId) {
         val daysCount = if (overviewRange == HomeOverviewRange.WEEK) 7 else 30
         val bucketCount = if (overviewRange == HomeOverviewRange.WEEK) 7 else 6
         val daysPerBucket = if (overviewRange == HomeOverviewRange.WEEK) 1 else 5
-        val dayFmt = SimpleDateFormat(if (overviewRange == HomeOverviewRange.WEEK) "EEE" else "dd/MM", Locale.getDefault())
-        val today = Calendar.getInstance().apply {
+        val dayFmt = SimpleDateFormat(if (overviewRange == HomeOverviewRange.WEEK) "EEE" else "dd/MM", Locale.getDefault()).apply {
+            timeZone = activeTz
+        }
+        val today = Calendar.getInstance(activeTz).apply {
+            timeInMillis = state.clockNowMillis
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
@@ -444,7 +440,6 @@ fun HomeDashboardScreen(
                             tint = extra.textPrimary,
                             modifier = Modifier.testTag("toggle_privacy_button"),
                         )
-                        val initial = state.currentUser?.displayName?.firstOrNull()?.uppercaseChar()?.toString()
                         Box(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -453,30 +448,12 @@ fun HomeDashboardScreen(
                                 .testTag("home_profile_button"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(extra.primarySoft)
-                                    .border(1.dp, extra.secondary.copy(alpha = 0.4f), CircleShape),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (initial != null) {
-                                    HisabText(
-                                        text = initial,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = extra.primary,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                } else {
-                                    Icon(
-                                        imageVector = Icons.Outlined.PersonOutline,
-                                        contentDescription = s.settings,
-                                        tint = extra.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
+                            HisabAvatar(
+                                displayName = state.effectiveDisplayName,
+                                customPhotoDataUri = state.prefs.customAvatarDataUri.takeIf { it.isNotBlank() },
+                                googlePhotoUrl = state.currentUser?.photoUrl?.toString(),
+                                size = 34.dp,
+                            )
                         }
                     }
                 }
@@ -584,11 +561,33 @@ fun HomeDashboardScreen(
                                 }
                             }
                         } else {
-                            HisabText(
-                                text = profileCfg.heroContextLabel(s),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFCBD5E1),
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                HisabText(
+                                    text = profileCfg.heroContextLabel(s),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFCBD5E1),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (state.activePeriodWindow.isPartialInitialMonth) {
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.22f)),
+                                        modifier = Modifier.testTag("home_partial_month_badge"),
+                                    ) {
+                                        HisabText(
+                                            text = s.partialFirstMonthBadge,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1295,19 +1294,92 @@ fun HomeDashboardScreen(
 
     if (showSafeDialog) {
         val bd = state.safeToSpend
+        val daysStr = if (bnDigits) MoneyMath.toBanglaDigits("${bd.daysRemaining}") else "${bd.daysRemaining}"
+        val periodLabel = FinancialPeriodEngine.formatShortDateRange(
+            state.activePeriodWindow.startMillis,
+            state.activePeriodWindow.endExclusiveMillis,
+            isBn,
+            activeTz,
+        )
         AlertDialog(
             onDismissRequest = { showSafeDialog = false },
             containerColor = extra.elevated,
-            title = { HisabText(s.safeToSpendTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary) },
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HisabText(s.safeToSpendTitle, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = if (bd.onTrack) extra.incomeSoft else extra.warningSoft,
+                        border = BorderStroke(1.dp, (if (bd.onTrack) extra.income else extra.warning).copy(alpha = 0.35f)),
+                    ) {
+                        HisabText(
+                            text = if (bd.onTrack) s.budgetOnTrackLabel else s.budgetWatchPaceLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (bd.onTrack) extra.income else extra.warning,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HisabText(
+                        text = periodLabel + if (state.activePeriodWindow.isPartialInitialMonth) " · ${s.partialFirstMonthBadge}" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = extra.textSecondary,
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = extra.subtleSurface,
+                        border = BorderStroke(1.dp, extra.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BreakdownRow(
+                                s.basicSafeToSpendLabel,
+                                "${MoneyMath.formatMoney(bd.basicSafePerDayMinor, cur, bnDigits, privacyMasked = masked)}${s.perDaySuffix}",
+                            )
+                            HisabText(
+                                text = s.basicSafeFormulaNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.textSecondary,
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = extra.primarySoft,
+                        border = BorderStroke(1.dp, extra.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            BreakdownRow(
+                                s.adjustedSafeToSpendLabel,
+                                "${MoneyMath.formatMoney(bd.adjustedSafePerDayMinor, cur, bnDigits, privacyMasked = masked)}${s.perDaySuffix}",
+                            )
+                            HisabText(
+                                text = s.adjustedSafeFormulaNote,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = extra.primary,
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = extra.border.copy(alpha = 0.6f))
                     BreakdownRow(s.liquidBalance, MoneyMath.formatMoney(bd.liquidBalanceMinor, cur, bnDigits, privacyMasked = masked))
+                    bd.remainingBudgetMinor?.let { rem ->
+                        BreakdownRow(
+                            bd.activeBudgetName?.let { "$it (${s.remaining})" } ?: s.remaining,
+                            MoneyMath.formatMoney(rem, cur, bnDigits, privacyMasked = masked),
+                        )
+                    }
                     BreakdownRow("− ${s.committedBills}", MoneyMath.formatMoney(bd.upcomingBillsMinor, cur, bnDigits, privacyMasked = masked))
                     BreakdownRow("− ${s.savingsReserved}", MoneyMath.formatMoney(bd.savingsReserveMinor, cur, bnDigits, privacyMasked = masked))
-                    bd.remainingBudgetMinor?.let { rem ->
-                        BreakdownRow(s.remaining, MoneyMath.formatMoney(rem, cur, bnDigits, privacyMasked = masked))
-                    }
-                    BreakdownRow("÷ ${s.daysLeft}", if (bnDigits) MoneyMath.toBanglaDigits("${bd.daysRemaining}") else "${bd.daysRemaining}")
+                    BreakdownRow("÷ ${s.budgetDaysRemainingLabel}", daysStr)
                     Spacer(Modifier.height(4.dp))
                     HisabText(
                         text = s.safeToSpendDisclaimer,
