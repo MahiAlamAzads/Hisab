@@ -452,6 +452,15 @@ private fun HisabRoot(
                         onThemeChange = vm::setThemeMode,
                         onGoogleSignedIn = vm::onAuthStateChanged,
                         onProfileSelected = { pendingOnboardingProfile = it },
+                        onSaveAnswers = vm::saveOnboardingAnswers,
+                        onSaveNotificationPref = vm::saveOnboardingNotificationPref,
+                        onOsNotificationPermissionChanged = { granted ->
+                            hasOsNotifPermission = granted
+                            vm.recordOsNotificationPermission(granted)
+                            if (granted) {
+                                vm.rescheduleReminders(enqueueImmediate = true)
+                            }
+                        },
                         onFinish = { guest, startAcc ->
                             vm.completeOnboarding(guest, startAcc, pendingOnboardingProfile)
                         },
@@ -965,10 +974,10 @@ private fun HisabRoot(
             themeId = state.prefs.appliedThemeId,
             triggerNonce = state.themeSwitchNonce,
         )
-        ProfileTransitionOverlay(
-            profile = state.prefs.experienceProfile,
+        com.example.ui.onboarding.ProfileSwitchingOverlay(
+            destinationProfile = state.prefs.experienceProfile,
             triggerNonce = state.profileSwitchNonce,
-            strings = state.strings,
+            strings = com.example.i18n.onboardingStringsFor(state.prefs.language),
         )
         }
     }

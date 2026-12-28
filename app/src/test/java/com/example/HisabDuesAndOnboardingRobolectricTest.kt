@@ -157,13 +157,14 @@ class HisabDuesAndOnboardingRobolectricTest {
                         finishedGuest = guest
                         finishedAccount = acc
                     },
+                    initialStep = 1,
                 )
             }
         }
 
-        composeRule.onNodeWithTag("onboarding_hero_banner").assertIsDisplayed()
-        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.onNodeWithTag("onboarding_recommendation_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_profile_continue_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("cinematic_entry_screen").performClick()
         composeRule.onNodeWithTag("onboarding_wallet_BKASH").performScrollTo().assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("continue_guest_button").performScrollTo().performClick()
 
@@ -193,15 +194,14 @@ class HisabDuesAndOnboardingRobolectricTest {
         composeRule.mainClock.advanceTimeBy(450L)
         composeRule.onNodeWithTag("onboarding_hero_banner").assertIsDisplayed()
         composeRule.onNodeWithTag("onboarding_next_button").performClick()
-        composeRule.mainClock.advanceTimeBy(650L)
-        composeRule.onNodeWithTag("onboarding_profile_continue_button").performClick()
-        composeRule.mainClock.advanceTimeBy(650L)
-        composeRule.onNodeWithTag("onboarding_wallet_NAGAD").assertExists().performClick()
-        composeRule.mainClock.advanceTimeBy(350L)
-        composeRule.onNodeWithTag("continue_guest_button").performClick()
-        composeRule.mainClock.advanceTimeBy(100L)
-
-        assertEquals("NAGAD", finishedAccount)
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onNodeWithTag("onboarding_lets_start_button").assertIsDisplayed().performClick()
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onNodeWithTag("onboarding_lang_en").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("onboarding_lang_continue_button").performClick()
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onNodeWithTag("onboarding_currency_BDT").assertIsDisplayed()
+        assertEquals(null, finishedAccount)
     }
 
     @Test

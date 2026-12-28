@@ -400,6 +400,7 @@ class HisabViewModel(
         viewModelScope.launch {
             repository.ensureSeeded()
             prefsRepo.ensureFirstTrackingDateInitialized(System.currentTimeMillis())
+            prefsRepo.ensureOnboardingSchemaMigrated()
         }
         viewModelScope.launch {
             projectionFlow.collect { proj ->
@@ -1332,10 +1333,19 @@ class HisabViewModel(
         }
     }
 
+    @Volatile
+    private var lastProfileSwitchAtMillis: Long = 0L
+
     fun setExperienceProfile(profile: ExperienceProfile, triggerAnimation: Boolean = true) {
+        val now = System.currentTimeMillis()
+        // Debounce rapid duplicate switch taps to prevent overlapping transition animations
+        if (triggerAnimation && now - lastProfileSwitchAtMillis < 320L && profile == uiState.value.prefs.experienceProfile) {
+            return
+        }
+        lastProfileSwitchAtMillis = now
         viewModelScope.launch {
             val prev = uiState.value.prefs.experienceProfile
-            prefsRepo.setExperienceProfile(profile)
+            prefsRepo.setExperienceProfile(profile, updatedAtMillis = now)
             val cfg = ExperienceProfileCatalog.configFor(profile)
             val curMeta = metaState.value
             metaState.value = curMeta.copy(
@@ -1349,12 +1359,33 @@ class HisabViewModel(
                     cloudSync.syncProfile(
                         uiState.value.prefs.copy(
                             experienceProfile = profile,
-                            experienceProfileUpdatedAt = System.currentTimeMillis(),
+                            experienceProfileUpdatedAt = now,
                         ),
                         user.displayName,
                     )
                 }
             }
+        }
+    }
+
+    fun saveOnboardingAnswers(
+        answers: com.example.core.OnboardingAnswers,
+        recommended: ExperienceProfile = com.example.core.ProfileRecommendationEngine.recommend(answers).profile,
+    ) {
+        viewModelScope.launch {
+            prefsRepo.saveOnboardingAnswers(answers, recommended)
+        }
+    }
+
+    fun saveOnboardingNotificationPref(pref: com.example.core.ReminderPreferenceOption) {
+        viewModelScope.launch {
+            prefsRepo.saveOnboardingNotificationPref(pref)
+        }
+    }
+
+    fun recordOsNotificationPermission(granted: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.recordOsNotificationPermission(granted)
         }
     }
 
@@ -1477,10 +1508,14 @@ class HisabViewModel(
         guestMode: Boolean,
         startingAccountType: String,
         profile: ExperienceProfile = ExperienceProfile.PERSONAL,
+        answers: com.example.core.OnboardingAnswers? = null,
     ) {
         viewModelScope.launch {
             val current = uiState.value
             repository.ensureSeeded(current.prefs.defaultCurrency, startingAccountType, current.strings)
+            if (answers != null) {
+                prefsRepo.saveOnboardingAnswers(answers)
+            }
             prefsRepo.completeOnboarding(guestMode, profile)
         }
     }

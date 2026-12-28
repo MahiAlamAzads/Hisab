@@ -175,8 +175,8 @@ class HisabLocalizationQaTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(BanglaStrings.onboardingWelcomeBadge).assertIsDisplayed()
-        composeRule.onNodeWithText(BanglaStrings.next).assertIsDisplayed()
+        composeRule.onNodeWithText(com.example.i18n.BanglaOnboardingStrings.welcomeHeadline).assertIsDisplayed()
+        composeRule.onNodeWithText(com.example.i18n.BanglaOnboardingStrings.startExperienceCta).assertIsDisplayed()
     }
 
     @Test

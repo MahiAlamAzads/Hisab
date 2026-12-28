@@ -8,8 +8,12 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.core.CompanionPersonality
 import com.example.core.ExperienceProfile
 import com.example.core.FinancialPeriodEngine
+import com.example.core.OnboardingAnswers
+import com.example.core.ProfileRecommendationEngine
+import com.example.core.ReminderPreferenceOption
 import com.example.i18n.AppLanguage
 import com.example.monetization.RewardHistoryCodec
 import com.example.monetization.RewardHistoryEntry
@@ -78,6 +82,12 @@ data class UserPreferences(
     val friendReminderDailyCount: Int = 0,
     val friendReminderDayKey: String = "",
     val proHiddenWidgets: Set<String> = emptySet(),
+    val onboardingAnswersJson: String = "",
+    val recommendedProfile: ExperienceProfile = ExperienceProfile.STUDENT,
+    val onboardingNotificationPref: String = "",
+    val onboardingOsNotifGranted: Boolean = false,
+    val companionPersonality: String = CompanionPersonality.FRIENDLY_FUNNY.key,
+    val onboardingSchemaVersion: Int = 0,
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
     fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
@@ -136,6 +146,12 @@ class PreferencesRepository(private val context: Context) {
         val FRIEND_REMINDER_DAY_KEY = stringPreferencesKey("friend_reminder_day_key")
         val FRIEND_REMINDER_COOLDOWNS = stringPreferencesKey("friend_reminder_cooldowns_json")
         val PRO_HIDDEN_WIDGETS = stringSetPreferencesKey("pro_hidden_widgets")
+        val ONBOARDING_ANSWERS_JSON = stringPreferencesKey("onboarding_answers_json")
+        val RECOMMENDED_PROFILE = stringPreferencesKey("recommended_profile")
+        val ONBOARDING_NOTIF_PREF = stringPreferencesKey("onboarding_notif_pref")
+        val ONBOARDING_OS_NOTIF_GRANTED = booleanPreferencesKey("onboarding_os_notif_granted")
+        val COMPANION_PERSONALITY = stringPreferencesKey("companion_personality")
+        val ONBOARDING_SCHEMA_VERSION = intPreferencesKey("onboarding_schema_version")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
@@ -206,6 +222,13 @@ class PreferencesRepository(private val context: Context) {
             friendReminderDailyCount = prefs[Keys.FRIEND_REMINDER_COUNT] ?: 0,
             friendReminderDayKey = prefs[Keys.FRIEND_REMINDER_DAY_KEY] ?: "",
             proHiddenWidgets = prefs[Keys.PRO_HIDDEN_WIDGETS] ?: emptySet(),
+            onboardingAnswersJson = prefs[Keys.ONBOARDING_ANSWERS_JSON] ?: "",
+            recommendedProfile = prefs[Keys.RECOMMENDED_PROFILE]?.let { ExperienceProfile.fromKey(it) }
+                ?: ExperienceProfile.STUDENT,
+            onboardingNotificationPref = prefs[Keys.ONBOARDING_NOTIF_PREF] ?: "",
+            onboardingOsNotifGranted = prefs[Keys.ONBOARDING_OS_NOTIF_GRANTED] ?: false,
+            companionPersonality = prefs[Keys.COMPANION_PERSONALITY] ?: CompanionPersonality.FRIENDLY_FUNNY.key,
+            onboardingSchemaVersion = prefs[Keys.ONBOARDING_SCHEMA_VERSION] ?: 0,
         )
     }
 
@@ -425,6 +448,76 @@ class PreferencesRepository(private val context: Context) {
         return merged
     }
 
+    suspend fun saveOnboardingAnswers(
+        answers: OnboardingAnswers,
+        recommended: ExperienceProfile = ProfileRecommendationEngine.recommend(answers).profile,
+    ) {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_ANSWERS_JSON] = answers.toJson()
+            prefs[Keys.RECOMMENDED_PROFILE] = recommended.key
+            prefs[Keys.COMPANION_PERSONALITY] = answers.companionPersonality.key
+            prefs[Keys.ONBOARDING_SCHEMA_VERSION] = CURRENT_ONBOARDING_SCHEMA_VERSION
+            answers.reminderPreference?.let { pref ->
+                prefs[Keys.ONBOARDING_NOTIF_PREF] = pref.key
+                val flags = ProfileRecommendationEngine.applyReminderFlags(pref)
+                prefs[Keys.NOTIFY_DAILY_ENABLED] = flags.dailyEnabled
+                prefs[Keys.NOTIFY_BILLS] = flags.billsEnabled
+                prefs[Keys.NOTIFY_DEBTS] = flags.debtsEnabled
+                prefs[Keys.NOTIFY_GOALS] = flags.goalsEnabled
+                prefs[Keys.NOTIFY_BUDGETS] = flags.budgetsEnabled
+                prefs[Keys.NOTIFY_MONTHLY_SUMMARY] = flags.monthlySummaryEnabled
+                prefs[Keys.NOTIFY_FRIEND_REMINDERS] = flags.friendRemindersEnabled
+            }
+        }
+    }
+
+    suspend fun saveOnboardingNotificationPref(pref: ReminderPreferenceOption) {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_NOTIF_PREF] = pref.key
+            val flags = ProfileRecommendationEngine.applyReminderFlags(pref)
+            prefs[Keys.NOTIFY_DAILY_ENABLED] = flags.dailyEnabled
+            prefs[Keys.NOTIFY_BILLS] = flags.billsEnabled
+            prefs[Keys.NOTIFY_DEBTS] = flags.debtsEnabled
+            prefs[Keys.NOTIFY_GOALS] = flags.goalsEnabled
+            prefs[Keys.NOTIFY_BUDGETS] = flags.budgetsEnabled
+            prefs[Keys.NOTIFY_MONTHLY_SUMMARY] = flags.monthlySummaryEnabled
+            prefs[Keys.NOTIFY_FRIEND_REMINDERS] = flags.friendRemindersEnabled
+        }
+    }
+
+    suspend fun recordOsNotificationPermission(granted: Boolean) {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs[Keys.ONBOARDING_OS_NOTIF_GRANTED] = granted
+        }
+    }
+
+    /**
+     * Safely migrates pre-v2 onboarding users without overwriting newer choices
+     * or clearing any financial data, accounts, budgets, or goals.
+     * Seeds established owner preferences only if no answers have ever been stored.
+     */
+    suspend fun ensureOnboardingSchemaMigrated() {
+        context.hisabPrefsStore.edit { prefs ->
+            val currentVer = prefs[Keys.ONBOARDING_SCHEMA_VERSION] ?: 0
+            if (currentVer >= CURRENT_ONBOARDING_SCHEMA_VERSION) return@edit
+            val existingAnswers = prefs[Keys.ONBOARDING_ANSWERS_JSON]
+            val alreadyOnboarded = prefs[Keys.ONBOARDING_DONE] ?: false
+            if (alreadyOnboarded && existingAnswers.isNullOrBlank()) {
+                val defaults = OnboardingAnswers.establishedOwnerDefaults
+                val rec = ProfileRecommendationEngine.recommend(defaults).profile
+                prefs[Keys.ONBOARDING_ANSWERS_JSON] = defaults.toJson()
+                prefs[Keys.RECOMMENDED_PROFILE] = rec.key
+                prefs[Keys.COMPANION_PERSONALITY] = defaults.companionPersonality.key
+                if (prefs[Keys.ONBOARDING_NOTIF_PREF].isNullOrBlank()) {
+                    prefs[Keys.ONBOARDING_NOTIF_PREF] = ReminderPreferenceOption.IMPORTANT_ONLY.key
+                }
+            }
+            if (alreadyOnboarded) {
+                prefs[Keys.ONBOARDING_SCHEMA_VERSION] = CURRENT_ONBOARDING_SCHEMA_VERSION
+            }
+        }
+    }
+
     suspend fun completeOnboarding(
         guestMode: Boolean,
         profile: ExperienceProfile = ExperienceProfile.PERSONAL,
@@ -435,6 +528,7 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.GUEST_MODE] = guestMode
             it[Keys.EXPERIENCE_PROFILE] = profile.key
             it[Keys.EXPERIENCE_PROFILE_UPDATED_AT] = timestampMillis
+            it[Keys.ONBOARDING_SCHEMA_VERSION] = CURRENT_ONBOARDING_SCHEMA_VERSION
         }
     }
 
@@ -594,5 +688,6 @@ class PreferencesRepository(private val context: Context) {
     private companion object {
         const val PBKDF2_ITERATIONS = 10_000
         const val PBKDF2_PREFIX = "pbkdf2\$10000\$"
+        const val CURRENT_ONBOARDING_SCHEMA_VERSION = 2
     }
 }

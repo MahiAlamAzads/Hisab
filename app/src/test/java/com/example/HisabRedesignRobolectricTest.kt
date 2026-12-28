@@ -772,24 +772,25 @@ class HisabRedesignRobolectricTest {
         val s = stringsFor(AppLanguage.EN)
         var finishedGuest: Boolean? = null
         composeRule.setContent {
-            HisabTheme(themeMode = ThemeMode.DARK) {
+            HisabTheme(themeMode = ThemeMode.DARK, userReducedMotion = true) {
                 OnboardingScreen(
-                    prefs = UserPreferences(),
+                    prefs = UserPreferences(reducedMotion = true),
                     strings = s,
                     onLanguageChange = {},
                     onCurrencyChange = {},
                     onThemeChange = {},
                     onGoogleSignedIn = {},
                     onFinish = { guest, _ -> finishedGuest = guest },
+                    initialStep = 1,
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_next_button").performClick()
+        composeRule.onNodeWithTag("onboarding_profile_continue_button").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("onboarding_profile_continue_button").performClick()
+        composeRule.onNodeWithTag("cinematic_entry_screen").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("continue_guest_button").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("continue_guest_button").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertEquals(true, finishedGuest)
     }
