@@ -32,7 +32,6 @@ import com.example.i18n.EnglishStrings
 import com.example.ui.onboarding.LetterFillCinematicScreen
 import com.example.ui.onboarding.OnboardingScreen
 import com.example.ui.onboarding.OnboardingStep
-import com.example.ui.onboarding.ProfileSwitchingOverlay
 import com.example.ui.theme.HisabTheme
 import com.example.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
@@ -150,8 +149,12 @@ class HisabOnboardingSystemTest {
             AccountStyleOption.entries.forEach { assertTrue(os.labelAccountStyle(it).isNotBlank()) }
             DashboardStyleOption.entries.forEach { assertTrue(os.labelDashboardStyle(it).isNotBlank()) }
         }
-        assertEquals("SWITCHING", EnglishOnboardingStrings.switchingWord)
-        assertEquals("পরিবর্তন হচ্ছে", BanglaOnboardingStrings.switchingWord)
+        assertEquals("Preparing your Student experience...", EnglishOnboardingStrings.loadingTitleStudent)
+        assertEquals("Preparing your Personal experience...", EnglishOnboardingStrings.loadingTitlePersonal)
+        assertEquals("Preparing your Professional experience...", EnglishOnboardingStrings.loadingTitlePro)
+        assertEquals("স্টুডেন্ট মোড প্রস্তুত হচ্ছে...", BanglaOnboardingStrings.loadingTitleStudent)
+        assertEquals("পার্সোনাল মোড প্রস্তুত হচ্ছে...", BanglaOnboardingStrings.loadingTitlePersonal)
+        assertEquals("প্রফেশনাল মোড প্রস্তুত হচ্ছে...", BanglaOnboardingStrings.loadingTitlePro)
     }
 
     @Test
@@ -249,47 +252,11 @@ class HisabOnboardingSystemTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("cinematic_entry_screen").assertIsDisplayed()
+        composeRule.onNodeWithTag("cinematic_hisab_brand", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("cinematic_word_student", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("profile_loading_status", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(EnglishOnboardingStrings.cinematicStudentMicrocopy).assertIsDisplayed()
         composeRule.onNodeWithTag("cinematic_entry_screen").performClick()
         assertTrue(finished)
-    }
-
-    @Test
-    fun profileSwitchingOverlayShowsBanglaAndEnglishTextAndSkipsOnReducedMotion() {
-        composeRule.mainClock.autoAdvance = false
-        var completed = false
-        composeRule.setContent {
-            HisabTheme(isBangla = true, themeMode = ThemeMode.DARK, userReducedMotion = false) {
-                ProfileSwitchingOverlay(
-                    destinationProfile = ExperienceProfile.PROFESSIONAL,
-                    triggerNonce = 1,
-                    strings = BanglaOnboardingStrings,
-                    onComplete = { completed = true },
-                )
-            }
-        }
-        composeRule.mainClock.advanceTimeBy(400L)
-        composeRule.onNodeWithTag("profile_switching_overlay").assertIsDisplayed()
-        composeRule.onNodeWithTag("profile_switching_word", useUnmergedTree = true).assertIsDisplayed()
-        repeat(6) { composeRule.mainClock.advanceTimeBy(400L) }
-        assertTrue(completed)
-    }
-
-    @Test
-    fun profileSwitchingOverlaySkipsImmediatelyUnderReducedMotion() {
-        var completed = false
-        composeRule.setContent {
-            HisabTheme(themeMode = ThemeMode.DARK, userReducedMotion = true) {
-                ProfileSwitchingOverlay(
-                    destinationProfile = ExperienceProfile.PERSONAL,
-                    triggerNonce = 1,
-                    strings = EnglishOnboardingStrings,
-                    onComplete = { completed = true },
-                )
-            }
-        }
-        composeRule.waitForIdle()
-        assertTrue(completed)
     }
 }

@@ -468,6 +468,8 @@ private fun HisabRoot(
                                 vm.rescheduleReminders(enqueueImmediate = true)
                             }
                         },
+                        profileInitState = state.profileInitState,
+                        onPrepareExperience = vm::prepareOnboardingExperience,
                         onFinish = { guest, startAcc ->
                             vm.completeOnboarding(guest, startAcc, pendingOnboardingProfile)
                         },

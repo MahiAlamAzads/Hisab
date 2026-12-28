@@ -101,7 +101,15 @@ data class OnboardingStrings(
     val cinematicPersonalMicrocopy: String,
     val cinematicProMicrocopy: String,
     val cinematicTapToContinue: String,
-    // Profile Switching Overlay
+    // Profile Loading Status & Honest Initialization Stages
+    val loadingTitleStudent: String,
+    val loadingTitlePersonal: String,
+    val loadingTitlePro: String,
+    val loadingStagePrefs: String,
+    val loadingStageWorkspace: String,
+    val loadingStageInsights: String,
+    val loadingStageReady: String,
+    // Profile Switching Subtitle Helpers
     val switchingWord: String,
     val switchingSubtitleStudent: String,
     val switchingSubtitlePersonal: String,
@@ -141,6 +149,19 @@ data class OnboardingStrings(
         ExperienceProfile.STUDENT -> cinematicStudentMicrocopy
         ExperienceProfile.PERSONAL -> cinematicPersonalMicrocopy
         ExperienceProfile.PROFESSIONAL -> cinematicProMicrocopy
+    }
+
+    fun loadingTitle(profile: ExperienceProfile): String = when (profile) {
+        ExperienceProfile.STUDENT -> loadingTitleStudent
+        ExperienceProfile.PERSONAL -> loadingTitlePersonal
+        ExperienceProfile.PROFESSIONAL -> loadingTitlePro
+    }
+
+    fun loadingStageLabel(stageIndex: Int): String = when (stageIndex) {
+        0 -> loadingStagePrefs
+        1 -> loadingStageWorkspace
+        2 -> loadingStageInsights
+        else -> loadingStageReady
     }
 
     fun switchingSubtitle(profile: ExperienceProfile): String = when (profile) {
@@ -389,6 +410,13 @@ val EnglishOnboardingStrings = OnboardingStrings(
     cinematicPersonalMicrocopy = "Your everyday finances, beautifully organized.",
     cinematicProMicrocopy = "See the bigger picture. Take control.",
     cinematicTapToContinue = "Tap anywhere to continue",
+    loadingTitleStudent = "Preparing your Student experience...",
+    loadingTitlePersonal = "Preparing your Personal experience...",
+    loadingTitlePro = "Preparing your Professional experience...",
+    loadingStagePrefs = "Applying your preferences & palette…",
+    loadingStageWorkspace = "Configuring wallets & categories…",
+    loadingStageInsights = "Calibrating budgets & insights…",
+    loadingStageReady = "Everything is ready",
     switchingWord = "SWITCHING",
     switchingSubtitleStudent = "Loading your Student experience…",
     switchingSubtitlePersonal = "Loading your Personal experience…",
@@ -464,6 +492,13 @@ val BanglaOnboardingStrings = OnboardingStrings(
     cinematicPersonalMicrocopy = "প্রতিদিনের আর্থিক জীবন, এবার আরও গোছানো।",
     cinematicProMicrocopy = "বিস্তারিত হিসাব, পরিষ্কার সিদ্ধান্ত।",
     cinematicTapToContinue = "এগিয়ে যেতে যেকোনো জায়গায় ট্যাপ করো",
+    loadingTitleStudent = "স্টুডেন্ট মোড প্রস্তুত হচ্ছে...",
+    loadingTitlePersonal = "পার্সোনাল মোড প্রস্তুত হচ্ছে...",
+    loadingTitlePro = "প্রফেশনাল মোড প্রস্তুত হচ্ছে...",
+    loadingStagePrefs = "তোমার পছন্দ ও থিম সাজানো হচ্ছে…",
+    loadingStageWorkspace = "ওয়ালেট ও ক্যাটাগরি প্রস্তুত হচ্ছে…",
+    loadingStageInsights = "বাজেট ও হিসাব সাজানো হচ্ছে…",
+    loadingStageReady = "সবকিছু প্রস্তুত",
     switchingWord = "পরিবর্তন হচ্ছে",
     switchingSubtitleStudent = "Student মোড সাজানো হচ্ছে…",
     switchingSubtitlePersonal = "Personal মোড সাজানো হচ্ছে…",

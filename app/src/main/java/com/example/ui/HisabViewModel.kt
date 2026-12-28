@@ -156,6 +156,7 @@ data class HisabUiState(
     val notifications: List<NotificationItemEntity> = emptyList(),
     val unreadNotificationCount: Int = 0,
     val mutedFriends: List<FriendMuteEntity> = emptyList(),
+    val profileInitState: ProfileInitProgressState = ProfileInitProgressState(),
     val ready: Boolean = false,
 ) {
     val profileConfig: ExperienceProfileConfig
@@ -166,6 +167,16 @@ data class HisabUiState(
             ?: currentUser?.email?.substringBefore("@")
             ?: "Hisab User"
 }
+
+@androidx.compose.runtime.Immutable
+data class ProfileInitProgressState(
+    val isRunning: Boolean = false,
+    val progress: Float = 0f,
+    val stageIndex: Int = 0,
+    val activeProfile: ExperienceProfile? = null,
+    val isComplete: Boolean = false,
+    val errorMessage: String? = null,
+)
 
 private data class ClockSnapshot(
     val hourBucketKey: String = "",
@@ -220,6 +231,7 @@ private data class MetaState(
     val lookedUpPeer: PublicProfileDoc? = null,
     val lookupNotFound: Boolean = false,
     val activeSharedView: SharedScopeSnapshot? = null,
+    val profileInitState: ProfileInitProgressState = ProfileInitProgressState(),
 )
 
 class HisabViewModel(
@@ -392,6 +404,7 @@ class HisabViewModel(
             notifications = notif.items,
             unreadNotificationCount = notif.unreadCount,
             mutedFriends = notif.muted,
+            profileInitState = meta.profileInitState,
             ready = true,
         )
     }.distinctUntilChanged()
@@ -1524,6 +1537,94 @@ class HisabViewModel(
         }
     }
 
+    @Volatile
+    private var prepJob: kotlinx.coroutines.Job? = null
+
+    /**
+     * Executes honest, idempotent workspace & profile preparation during the cinematic
+     * profile loading screen. Emits real monotonic progress tied to DataStore preferences,
+     * Room default categories/wallets seeding, reminder channel preparation, and projection sync.
+     * Never resets user financial data or triggers duplicate seeding on resume.
+     */
+    fun prepareOnboardingExperience(
+        profile: ExperienceProfile,
+        answers: com.example.core.OnboardingAnswers,
+    ) {
+        val currentPrep = metaState.value.profileInitState
+        if ((currentPrep.isRunning || currentPrep.isComplete) && currentPrep.activeProfile == profile) {
+            return
+        }
+        prepJob?.cancel()
+        prepJob = viewModelScope.launch {
+            try {
+                metaState.value = metaState.value.copy(
+                    profileInitState = ProfileInitProgressState(
+                        isRunning = true,
+                        progress = 0.22f,
+                        stageIndex = 0,
+                        activeProfile = profile,
+                        isComplete = false,
+                    ),
+                )
+                val rec = com.example.core.ProfileRecommendationEngine.recommend(answers).profile
+                prefsRepo.saveOnboardingAnswers(answers, rec)
+                prefsRepo.setExperienceProfile(profile)
+
+                metaState.value = metaState.value.copy(
+                    profileInitState = ProfileInitProgressState(
+                        isRunning = true,
+                        progress = 0.56f,
+                        stageIndex = 1,
+                        activeProfile = profile,
+                        isComplete = false,
+                    ),
+                )
+                val cur = uiState.value
+                repository.ensureSeeded(cur.prefs.defaultCurrency, "CASH", cur.strings)
+                prefsRepo.ensureFirstTrackingDateInitialized(System.currentTimeMillis())
+
+                metaState.value = metaState.value.copy(
+                    profileInitState = ProfileInitProgressState(
+                        isRunning = true,
+                        progress = 0.86f,
+                        stageIndex = 2,
+                        activeProfile = profile,
+                        isComplete = false,
+                    ),
+                )
+                appContext?.let { ctx ->
+                    HisabNotificationChannels.ensureCreated(ctx, cur.prefs.language == AppLanguage.BN)
+                    ReminderScheduler.scheduleAll(ctx, cur.prefs.copy(experienceProfile = profile))
+                }
+                refreshClock()
+
+                metaState.value = metaState.value.copy(
+                    profileInitState = ProfileInitProgressState(
+                        isRunning = false,
+                        progress = 1f,
+                        stageIndex = 3,
+                        activeProfile = profile,
+                        isComplete = true,
+                    ),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("HisabViewModel", "Profile workspace preparation encountered error", e)
+                metaState.value = metaState.value.copy(
+                    profileInitState = ProfileInitProgressState(
+                        isRunning = false,
+                        progress = 1f,
+                        stageIndex = 3,
+                        activeProfile = profile,
+                        isComplete = true,
+                        errorMessage = e.localizedMessage,
+                    ),
+                )
+            }
+        }
+    }
+
     fun toggleProWidgetVisibility(widgetKey: String) {
         viewModelScope.launch {
             prefsRepo.toggleProWidgetVisibility(widgetKey)
@@ -1639,19 +1740,28 @@ class HisabViewModel(
         }
     }
 
+    @Volatile
+    private var onboardingCompletionInFlight = false
+
     fun completeOnboarding(
         guestMode: Boolean,
         startingAccountType: String,
         profile: ExperienceProfile = ExperienceProfile.PERSONAL,
         answers: com.example.core.OnboardingAnswers? = null,
     ) {
+        if (onboardingCompletionInFlight) return
+        onboardingCompletionInFlight = true
         viewModelScope.launch {
-            val current = uiState.value
-            repository.ensureSeeded(current.prefs.defaultCurrency, startingAccountType, current.strings)
-            if (answers != null) {
-                prefsRepo.saveOnboardingAnswers(answers)
+            try {
+                val current = uiState.value
+                repository.ensureSeeded(current.prefs.defaultCurrency, startingAccountType, current.strings)
+                if (answers != null) {
+                    prefsRepo.saveOnboardingAnswers(answers)
+                }
+                prefsRepo.completeOnboarding(guestMode, profile)
+            } finally {
+                onboardingCompletionInFlight = false
             }
-            prefsRepo.completeOnboarding(guestMode, profile)
         }
     }
 

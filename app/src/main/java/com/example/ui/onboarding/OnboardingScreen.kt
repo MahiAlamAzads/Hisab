@@ -51,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,6 +94,7 @@ import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.ThemeMode
+import com.example.ui.ProfileInitProgressState
 import com.google.firebase.auth.FirebaseUser
 
 enum class OnboardingStep(val order: Int) {
@@ -134,6 +136,8 @@ fun OnboardingScreen(
     onSaveAnswers: (OnboardingAnswers, ExperienceProfile) -> Unit = { _, _ -> },
     onSaveNotificationPref: (ReminderPreferenceOption) -> Unit = {},
     onOsNotificationPermissionChanged: (Boolean) -> Unit = {},
+    profileInitState: ProfileInitProgressState? = null,
+    onPrepareExperience: (ExperienceProfile, OnboardingAnswers) -> Unit = { _, _ -> },
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -142,7 +146,7 @@ fun OnboardingScreen(
     val reduced = LocalReducedMotion.current
     val onboardingStrings = remember(strings.language) { onboardingStringsFor(strings.language) }
 
-    var currentStep by remember {
+    var currentStep by rememberSaveable(initialOnboardingStep, initialStep) {
         mutableStateOf(initialOnboardingStep ?: OnboardingStep.fromLegacyIndex(initialStep))
     }
     var answers by remember {
@@ -155,12 +159,12 @@ fun OnboardingScreen(
             if (answers.answeredCount() > 0) answers else OnboardingAnswers.establishedOwnerDefaults,
         )
     }
-    var selectedProfile by remember {
+    var selectedProfile by rememberSaveable(initialStep) {
         mutableStateOf(
             if (initialStep == 1) prefs.experienceProfile else recommendation.profile,
         )
     }
-    var profileManuallyTouched by remember { mutableStateOf(initialStep == 1) }
+    var profileManuallyTouched by rememberSaveable { mutableStateOf(initialStep == 1) }
 
     LaunchedEffect(recommendation.profile, profileManuallyTouched) {
         if (!profileManuallyTouched && answers.isComplete) {
@@ -230,6 +234,7 @@ fun OnboardingScreen(
             strings = onboardingStrings,
             onComplete = { currentStep = OnboardingStep.SIGN_IN_FINISH },
             autoAdvance = true,
+            initState = profileInitState,
         )
         return
     }
@@ -458,6 +463,7 @@ fun OnboardingScreen(
                                 onContinue = {
                                     onProfileSelected(selectedProfile)
                                     onSaveAnswers(answers, recommendation.profile)
+                                    onPrepareExperience(selectedProfile, answers)
                                     currentStep = OnboardingStep.CINEMATIC_ENTRY
                                 },
                             )
