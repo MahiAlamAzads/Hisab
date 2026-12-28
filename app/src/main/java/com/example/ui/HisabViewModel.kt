@@ -1358,6 +1358,18 @@ class HisabViewModel(
         }
     }
 
+    fun toggleProWidgetVisibility(widgetKey: String) {
+        viewModelScope.launch {
+            prefsRepo.toggleProWidgetVisibility(widgetKey)
+        }
+    }
+
+    fun resetProWidgetVisibility() {
+        viewModelScope.launch {
+            prefsRepo.resetProWidgetVisibility()
+        }
+    }
+
     fun applyTheme(themeId: HisabThemeId, triggerAnimation: Boolean = true) {
         viewModelScope.launch {
             val applied = prefsRepo.setAppliedTheme(themeId)

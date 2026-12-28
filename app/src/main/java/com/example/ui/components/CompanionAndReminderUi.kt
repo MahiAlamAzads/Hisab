@@ -65,16 +65,19 @@ fun CompanionBannerCard(
     strings: HisabStrings,
     onMessageDisplayed: (messageId: String, topicName: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    profile: com.example.core.ExperienceProfile = com.example.core.ExperienceProfile.PERSONAL,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = com.example.ui.theme.LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     var manualShuffle by remember { mutableIntStateOf(0) }
-    val msg = remember(topic, isBangla, historyJson, manualShuffle) {
+    val msg = remember(topic, isBangla, historyJson, manualShuffle, profile) {
         CompanionEngine.pickMessage(
             topic = topic,
             isBangla = isBangla,
             historyJson = if (manualShuffle > 0) "" else historyJson,
             rotationSeed = manualShuffle,
+            profile = profile,
         )
     }
 
@@ -82,10 +85,13 @@ fun CompanionBannerCard(
         onMessageDisplayed(msg.id, msg.topic.name)
     }
 
+    val bannerShape = RoundedCornerShape(mode.controlRadius)
+    val bannerAccent = mode.primaryAccent
+
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = extra.primary.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, extra.primary.copy(alpha = 0.22f)),
+        shape = bannerShape,
+        color = bannerAccent.copy(alpha = 0.08f),
+        border = BorderStroke(mode.borderWidth, bannerAccent.copy(alpha = 0.26f)),
         modifier = modifier
             .fillMaxWidth()
             .testTag("companion_banner_${topic.name.lowercase()}"),
@@ -97,15 +103,19 @@ fun CompanionBannerCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = extra.primary.copy(alpha = 0.14f),
+                shape = if (profile == com.example.core.ExperienceProfile.STUDENT) androidx.compose.foundation.shape.CircleShape else RoundedCornerShape((mode.controlRadius - 2.dp).coerceAtLeast(6.dp)),
+                color = bannerAccent.copy(alpha = 0.16f),
                 modifier = Modifier.size(36.dp),
             ) {
                 androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Outlined.FavoriteBorder,
+                        imageVector = when (profile) {
+                            com.example.core.ExperienceProfile.STUDENT -> Icons.Outlined.AutoAwesome
+                            com.example.core.ExperienceProfile.PROFESSIONAL -> Icons.Outlined.NotificationsActive
+                            com.example.core.ExperienceProfile.PERSONAL -> Icons.Outlined.FavoriteBorder
+                        },
                         contentDescription = null,
-                        tint = extra.primary,
+                        tint = bannerAccent,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -115,7 +125,7 @@ fun CompanionBannerCard(
                 targetState = msg,
                 transitionSpec = {
                     if (reduced) fadeIn() togetherWith fadeOut()
-                    else fadeIn(HisabMotion.fastTween(reduced)) togetherWith fadeOut(HisabMotion.fastTween(reduced))
+                    else fadeIn(mode.modeTween(HisabMotion.FAST_MS, reduced)) togetherWith fadeOut(mode.modeTween(HisabMotion.FAST_MS, reduced))
                 },
                 label = "companion_msg",
                 modifier = Modifier.weight(1f),

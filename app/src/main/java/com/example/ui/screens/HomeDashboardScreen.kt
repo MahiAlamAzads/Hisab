@@ -123,7 +123,14 @@ import com.example.ui.components.velocityTilt
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabModeDesignSystem
 import com.example.ui.theme.LocalReducedMotion
+import com.example.core.ExperienceProfile
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.platform.LocalDensity
 import com.example.data.local.RecurringBillEntity
 import com.example.ui.components.AllToolsShortcutCard
@@ -152,6 +159,7 @@ private enum class HomeOverviewRange {
     MONTH,
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeDashboardScreen(
     state: HisabUiState,
@@ -169,19 +177,28 @@ fun HomeDashboardScreen(
     onRetrySync: () -> Unit = onOpenSettings,
     onEditTransaction: (TransactionEntity) -> Unit,
     onOpenNotificationCenter: (() -> Unit)? = null,
+    onToggleProWidget: (String) -> Unit = {},
+    onResetProWidgets: () -> Unit = {},
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
     val masked = state.prefs.privacyMode
     val isBn = state.prefs.language == AppLanguage.BN
     val profileCfg = state.profileConfig
-    val profileAccent = Color(profileCfg.accentHex)
+    val profileAccent = mode.primaryAccent
+    val isStudentMode = profileCfg.profile == ExperienceProfile.STUDENT
+    val isProMode = profileCfg.profile == ExperienceProfile.PROFESSIONAL
+    val proHidden = if (isProMode) state.prefs.proHiddenWidgets else emptySet()
+    fun isWidgetShown(id: HomeWidgetId): Boolean =
+        id in profileCfg.dashboardWidgets && id.name !in proHidden
 
     var showSafeDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showProCustomizeSheet by remember { mutableStateOf(false) }
     var heroMenuOpen by remember { mutableStateOf(false) }
     var selectedAccountId by remember { mutableStateOf<String?>(null) }
     var overviewRange by remember(profileCfg.profile) {
@@ -354,10 +371,10 @@ fun HomeDashboardScreen(
         contentPadding = PaddingValues(
             start = HisabSpacing.screenHorizontal,
             end = HisabSpacing.screenHorizontal,
-            top = 16.dp,
+            top = if (isProMode) 12.dp else 16.dp,
             bottom = 104.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(mode.sectionGap),
     ) {
         // 1. Clean Editorial Header with Sync, Alerts, Privacy & Profile Avatar
         item {
@@ -703,39 +720,173 @@ fun HomeDashboardScreen(
                     fontWeight = FontWeight.Bold,
                 )
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(if (isStudentMode) 16.dp else 14.dp))
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color.Black.copy(alpha = 0.22f),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        HeroMetricItem(
-                            label = "↑ ${s.income}",
-                            value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                            color = heroIncomeColor,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HeroMetricItem(
-                            label = "↓ ${s.expense}",
-                            value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
-                            color = heroExpenseColor,
-                            modifier = Modifier.weight(1f),
-                        )
-                        HeroMetricItem(
-                            label = s.netFlow,
-                            value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
-                            color = heroNetColor,
-                            modifier = Modifier.weight(1f),
-                            alignEnd = true,
-                        )
+                when {
+                    isStudentMode -> {
+                        // Student Mode: Cheerful, airy 2x2 pocket-money snapshot tiles
+                        val todayStartMs = remember(state.clockNowMillis, activeTz) {
+                            Calendar.getInstance(activeTz).apply {
+                                timeInMillis = state.clockNowMillis
+                                set(Calendar.HOUR_OF_DAY, 0)
+                                set(Calendar.MINUTE, 0)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                        }
+                        val todaySpentMinor = remember(scopedTransactions, todayStartMs) {
+                            scopedTransactions
+                                .filter { it.txType == "EXPENSE" && it.txTimestampMillis >= todayStartMs }
+                                .sumOf { it.reportingAmountMinor }
+                        }
+                        val totalSavedMinor = remember(state.goals) { state.goals.sumOf { it.savedMinor } }
+                        val remainingBudgetMinor = state.safeToSpend.remainingBudgetMinor ?: state.safeToSpend.liquidBalanceMinor
+
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.testTag("student_hero_tiles")) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StudentHeroTile(
+                                    label = s.studentPocketMoneyLabel,
+                                    value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                    accent = heroIncomeColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StudentHeroTile(
+                                    label = s.studentDailySpendLabel,
+                                    value = MoneyMath.formatMoney(todaySpentMinor, cur, bnDigits, privacyMasked = masked),
+                                    accent = heroExpenseColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                StudentHeroTile(
+                                    label = s.studentRemainingBudgetLabel,
+                                    value = MoneyMath.formatMoney(remainingBudgetMinor, cur, bnDigits, privacyMasked = masked),
+                                    accent = mode.primaryAccent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                StudentHeroTile(
+                                    label = s.studentSavingsTotalLabel,
+                                    value = MoneyMath.formatMoney(totalSavedMinor, cur, bnDigits, privacyMasked = masked),
+                                    accent = mode.secondaryAccent,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                    isProMode -> {
+                        // Professional Mode: Crisp executive KPI ticker strip + Income/Expense/Net row
+                        val savingsRatePct = if (heroIncomeMinor > 0L) {
+                            (((heroIncomeMinor - heroExpenseMinor) * 100L) / heroIncomeMinor).toInt().coerceIn(-999, 100)
+                        } else 0
+                        val activeAccountCount = remember(state.accounts) { state.accounts.count { !it.archived } }
+                        val daysElapsed = remember(state.activePeriodWindow.startMillis, state.clockNowMillis) {
+                            ((state.clockNowMillis - state.activePeriodWindow.startMillis) / 86_400_000L).coerceAtLeast(1L)
+                        }
+                        val dailyRunRate = heroExpenseMinor / daysElapsed
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = Color.Black.copy(alpha = 0.28f),
+                            border = BorderStroke(1.dp, mode.primaryAccent.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth().testTag("pro_hero_kpi_strip"),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    HeroMetricItem(
+                                        label = "↑ ${s.income}",
+                                        value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                        color = heroIncomeColor,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    HeroMetricItem(
+                                        label = "↓ ${s.expense}",
+                                        value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                        color = heroExpenseColor,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    HeroMetricItem(
+                                        label = s.netFlow,
+                                        value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                        color = heroNetColor,
+                                        modifier = Modifier.weight(1f),
+                                        alignEnd = true,
+                                    )
+                                }
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.10f))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    HeroMetricItem(
+                                        label = s.proSavingsRateLabel,
+                                        value = "${if (bnDigits) MoneyMath.toBanglaDigits("$savingsRatePct") else "$savingsRatePct"}%",
+                                        color = if (savingsRatePct >= 15) heroIncomeColor else mode.secondaryAccent,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    HeroMetricItem(
+                                        label = s.proDailyRunRateLabel,
+                                        value = MoneyMath.formatMoney(dailyRunRate, cur, bnDigits, privacyMasked = masked),
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    HeroMetricItem(
+                                        label = s.proAccountsActiveLabel,
+                                        value = if (bnDigits) MoneyMath.toBanglaDigits("$activeAccountCount") else "$activeAccountCount",
+                                        color = mode.primaryAccent,
+                                        modifier = Modifier.weight(0.7f),
+                                        alignEnd = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        // Personal Mode: Balanced warm-modern Income / Expense / Net summary capsule
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color.Black.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                HeroMetricItem(
+                                    label = "↑ ${s.income}",
+                                    value = MoneyMath.formatMoney(heroIncomeMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                    color = heroIncomeColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroMetricItem(
+                                    label = "↓ ${s.expense}",
+                                    value = MoneyMath.formatMoney(heroExpenseMinor, heroCurrency, bnDigits, privacyMasked = masked),
+                                    color = heroExpenseColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                HeroMetricItem(
+                                    label = s.netFlow,
+                                    value = MoneyMath.formatMoney(netFlow, heroCurrency, bnDigits, showPlus = true, privacyMasked = masked),
+                                    color = heroNetColor,
+                                    modifier = Modifier.weight(1f),
+                                    alignEnd = true,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -867,8 +1018,48 @@ fun HomeDashboardScreen(
             }
         }
 
+        // Professional Mode: Compact customizable dashboard layout trigger
+        if (isProMode) {
+            item(key = "pro_customize_row") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        onClick = { showProCustomizeSheet = true },
+                        shape = RoundedCornerShape(8.dp),
+                        color = extra.surface,
+                        border = BorderStroke(1.dp, mode.primaryAccent.copy(alpha = 0.35f)),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("pro_customize_dashboard_btn"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Tune,
+                                contentDescription = s.proCustomizeDashboard,
+                                tint = mode.primaryAccent,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            HisabText(
+                                text = s.proCustomizeDashboard,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extra.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 4. Interactive Accounts Overview Carousel (tap card to filter Home context)
-        if (HomeWidgetId.ACCOUNTS_CAROUSEL in profileCfg.dashboardWidgets && state.accounts.isNotEmpty()) {
+        if (isWidgetShown(HomeWidgetId.ACCOUNTS_CAROUSEL) && state.accounts.isNotEmpty()) {
             item {
                 HisabStaggeredReveal(index = 2) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -904,11 +1095,11 @@ fun HomeDashboardScreen(
                                         selectedAccountId = if (isSelected) null else acc.id
                                     },
                                     interactionSource = accInteraction,
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = RoundedCornerShape(mode.cardRadius),
                                     color = cardBg,
-                                    border = BorderStroke(if (isSelected) 1.5.dp else 1.dp, cardBorder),
+                                    border = BorderStroke(if (isSelected) 1.5.dp else mode.borderWidth, cardBorder),
                                     modifier = Modifier
-                                        .width(160.dp)
+                                        .width(if (isProMode) 148.dp else 160.dp)
                                         .animateItem()
                                         .scale(accScale * selectedLiftScale)
                                         .velocityTilt(maxDegrees = 3.2f)
@@ -947,6 +1138,7 @@ fun HomeDashboardScreen(
         }
 
         // 4b. Due & Upcoming (Bills, Debts & Credit Card Due Dates)
+        if (isWidgetShown(HomeWidgetId.DUES_AND_UPCOMING)) {
         item {
             val dueItems = remember(state.bills, state.debts, state.accounts, state.accountBalances) {
                 HisabDueCalculator.buildDueItems(
@@ -977,10 +1169,11 @@ fun HomeDashboardScreen(
                 )
             }
         }
+        }
 
         // 5. Spending Snapshot with 7D/30D Toggle, Period Delta & Accessible Data Table
         val overallBudget = state.budgets.firstOrNull { it.categoryId == null } ?: state.budgets.firstOrNull()
-        if (totalPeriodMinor > 0L || overallBudget != null) {
+        if (isWidgetShown(HomeWidgetId.SPENDING_CHART) && (totalPeriodMinor > 0L || overallBudget != null)) {
             item {
                 val chartTableRows = remember(seriesPoints, cur, bnDigits, masked, extra.expense) {
                     seriesPoints.map { (lbl, amt) ->
@@ -1087,7 +1280,7 @@ fun HomeDashboardScreen(
                                         ),
                                         topLeft = Offset(left, size.height - h),
                                         size = Size(barW, h),
-                                        cornerRadius = CornerRadius(6.dp.toPx(), 6.dp.toPx()),
+                                        cornerRadius = CornerRadius(mode.chartBarCornerRadiusDp.dp.toPx(), mode.chartBarCornerRadiusDp.dp.toPx()),
                                     )
                                 }
                             }
@@ -1146,7 +1339,7 @@ fun HomeDashboardScreen(
         }
 
         // 6. Explainable Smart Insight Callout
-        if (HomeWidgetId.SMART_INSIGHT in profileCfg.dashboardWidgets && state.insights.isNotEmpty()) {
+        if (isWidgetShown(HomeWidgetId.SMART_INSIGHT) && state.insights.isNotEmpty()) {
             item {
                 val topInsight = state.insights.first()
                 HisabStaggeredReveal(index = 4) {
@@ -1231,6 +1424,7 @@ fun HomeDashboardScreen(
         }
 
         // 7. Recent Transactions — clean grouped Swiss ledger card
+        if (isWidgetShown(HomeWidgetId.RECENT_TRANSACTIONS)) {
         item {
             HisabStaggeredReveal(index = 5) {
                 HisabSectionHeader(
@@ -1285,8 +1479,9 @@ fun HomeDashboardScreen(
                 }
             }
         }
+        }
 
-        if (HomeWidgetId.PROFILE_TIP in profileCfg.dashboardWidgets) {
+        if (isWidgetShown(HomeWidgetId.PROFILE_TIP)) {
             item(key = "widget_profile_tip") {
                 HisabStaggeredReveal(index = 6) {
                     ProfileTipCard(
@@ -1459,6 +1654,104 @@ fun HomeDashboardScreen(
                 }
             },
         )
+    }
+
+    if (showProCustomizeSheet) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val customizableWidgets = listOf(
+            HomeWidgetId.ACCOUNTS_CAROUSEL to s.profileWidgetAccounts,
+            HomeWidgetId.DUES_AND_UPCOMING to s.profileWidgetDues,
+            HomeWidgetId.SPENDING_CHART to s.profileWidgetChart,
+            HomeWidgetId.SMART_INSIGHT to s.profileWidgetInsights,
+            HomeWidgetId.RECENT_TRANSACTIONS to s.profileWidgetRecent,
+            HomeWidgetId.PROFILE_TIP to s.profileProfessionalTipTitle,
+        )
+        ModalBottomSheet(
+            onDismissRequest = { showProCustomizeSheet = false },
+            sheetState = sheetState,
+            containerColor = extra.elevated,
+            modifier = Modifier.testTag("pro_customize_sheet"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HisabText(s.proCustomizeDashboard, style = MaterialTheme.typography.titleLarge, color = extra.textPrimary, fontWeight = FontWeight.Bold)
+                    TextButton(
+                        onClick = onResetProWidgets,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("pro_customize_reset_btn"),
+                    ) {
+                        HisabText(s.proResetLayout, style = MaterialTheme.typography.labelLarge, color = mode.primaryAccent)
+                    }
+                }
+                HisabText(s.proCustomizeDashboardSubtitle, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                Spacer(Modifier.height(4.dp))
+                customizableWidgets.forEach { (wid, label) ->
+                    val visible = wid.name !in state.prefs.proHiddenWidgets
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = extra.surface,
+                        border = BorderStroke(1.dp, if (visible) mode.primaryAccent.copy(alpha = 0.35f) else extra.border),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            HisabText(label, style = MaterialTheme.typography.bodyMedium, color = extra.textPrimary)
+                            Switch(
+                                checked = visible,
+                                onCheckedChange = { onToggleProWidget(wid.name) },
+                                modifier = Modifier.testTag("pro_widget_toggle_${wid.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun StudentHeroTile(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White.copy(alpha = 0.11f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.32f)),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            HisabText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.80f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(3.dp))
+            MoneyText(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
@@ -1833,13 +2126,14 @@ private fun PrimaryQuickPill(
     onClick: () -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_BUTTON)
     Surface(
         onClick = onClick,
         interactionSource = interaction,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(mode.controlRadius),
         color = extra.surface,
-        border = BorderStroke(1.dp, extra.border),
+        border = BorderStroke(mode.borderWidth, extra.border),
         modifier = modifier
             .defaultMinSize(minHeight = 68.dp)
             .scale(scale)
@@ -1850,12 +2144,17 @@ private fun PrimaryQuickPill(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            val iconShape = when (mode.profile) {
+                ExperienceProfile.STUDENT -> CircleShape
+                ExperienceProfile.PERSONAL -> RoundedCornerShape(11.dp)
+                ExperienceProfile.PROFESSIONAL -> RoundedCornerShape(7.dp)
+            }
             Box(
                 modifier = Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(iconShape)
                     .background(bg)
-                    .border(1.dp, ink.copy(alpha = 0.28f), RoundedCornerShape(11.dp)),
+                    .border(1.dp, ink.copy(alpha = 0.28f), iconShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1886,13 +2185,14 @@ private fun SecondaryQuickPill(
     onClick: () -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_BUTTON)
     Surface(
         onClick = onClick,
         interactionSource = interaction,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(mode.controlRadius),
         color = extra.subtleSurface,
-        border = BorderStroke(1.dp, extra.border),
+        border = BorderStroke(mode.borderWidth, extra.border),
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .scale(scale)

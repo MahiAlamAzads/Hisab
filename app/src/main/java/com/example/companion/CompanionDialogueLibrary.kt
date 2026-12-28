@@ -158,4 +158,56 @@ object CompanionDialogueLibrary {
             messageBn = { sender, amt, ctx -> "পরের আড্ডার নতুন বিল আসার আগেই $ctx বাবদ $amt মিটিয়ে ফেলি? হাসিমুখে মনে করিয়ে দিল $sender।" },
         ),
     )
+
+    /**
+     * Youthful, upbeat, encouraging Student Mode companion lines (EN & Bangladeshi BN).
+     */
+    val studentLines: List<CompanionLine> = listOf(
+        CompanionLine("stu_bill_up_1", CompanionTopic.BILLS_UPCOMING, "Quick ping before due day!", "Net, hostel, or subscription coming up—paying early keeps hangout money worry-free.", "বিল দেওয়ার ছোট্ট রিমাইন্ডার!", "নেট বিল, হোস্টেল বা সাবস্ক্রিপশন সামনে—আগেই মিটিয়ে ফেললে আড্ডার টাকা একদম নিশ্চিন্ত!"),
+        CompanionLine("stu_bill_ok_1", CompanionTopic.BILLS_CLEAR, "All bills chilled!", "Nothing due right now. Your wallet gets a happy little break this week.", "সব বিল একদম ক্লিয়ার!", "কোনো বিল বাকি নেই—এই সপ্তাহটা নিশ্চিন্তে ক্লাস আর আড্ডায় কাটাও!"),
+        CompanionLine("stu_debt_l_1", CompanionTopic.DEBTS_LENT, "Buddy owes you a snack fund", "Send a chill reminder whenever you're ready—no awkwardness, just clean splits.", "বন্ধুর কাছে পাওনা আছে", "যখন সুবিধা মনে হবে, হালকা একটা মজার রিমাইন্ডার পাঠিয়ে দাও—কোনো ঝামেলা নেই!"),
+        CompanionLine("stu_debt_b_1", CompanionTopic.DEBTS_BORROWED, "Tiny step, zero stress", "Returning even a bit from this week's allowance keeps your friend circle super smooth.", "অল্প অল্পে মিটে যাবে", "হাতখরচ থেকে একটু একটু করে শোধ করে দিলে বন্ধুত্বও সুন্দর, মাথাও হালকা!"),
+        CompanionLine("stu_debt_c_1", CompanionTopic.DEBTS_CLEAR, "Zero IOUs! Squad clean!", "No pending friend splits or dues. That feels awesome.", "একদম ক্লিন হিসাব!", "কারও কাছে কোনো বাকি নেই—দারুণ শান্তি!"),
+        CompanionLine("stu_goal_e_1", CompanionTopic.GOALS_EARLY, "First coins in the jar!", "Saving from pocket money is a real superpower. Keep adding tiny wins.", "স্বপ্নের জারে প্রথম কয়েন!", "হাতখরচ থেকে জমানো শুরু করেছ—এটাই আসল স্মার্ট মুভ!"),
+        CompanionLine("stu_goal_m_1", CompanionTopic.GOALS_MID, "Look at you cruising!", "Halfway vibes! One skipped impulse snack at a time adds up crazy fast.", "দারুণ স্পিডে এগোচ্ছ!", "মাঝপথে চলে এসেছ—মাঝে মাঝে একটা ছোট খরচ বাঁচালেই লক্ষ্য আরও কাছে!"),
+        CompanionLine("stu_goal_n_1", CompanionTopic.GOALS_NEARLY, "Whoa, finish line alert!", "You're super close to crushing this goal—almost high-five time!", "একদম ফিনিশ লাইনে!", "আর মাত্র একটুখানি—তারপরই তোমার লক্ষ্য ডান!"),
+        CompanionLine("stu_goal_c_1", CompanionTopic.GOALS_COMPLETE, "Boom! Goal unlocked!", "You actually pulled it off! Celebrate smartly and pick your next fun target.", "বুম! লক্ষ্য পূরণ!", "তুমি সত্যিই করে দেখিয়েছ! এখন নিজেকে একটা ছোট্ট বাহবা দাও।"),
+        CompanionLine("stu_sav_s_1", CompanionTopic.SAVINGS_START, "Start with tea money", "Even setting aside 50 taka from allowance builds the coolest future habit.", "এক কাপ চায়ের টাকা থেকেই শুরু", "হাতখরচ থেকে ৫০ টাকা সরালেও দারুণ একটা অভ্যাস তৈরি হয়!"),
+        CompanionLine("stu_sav_g_1", CompanionTopic.SAVINGS_STEADY, "Future-you is grinning!", "Every taka you stash gives you more freedom for trips, gear, or surprises.", "ভবিষ্যতের জন্য দারুণ বুস্ট!", "জমানো প্রতিটা টাকা ট্রিপ, গ্যাজেট বা দরকারি সময়ে বড় কাজে আসবে।"),
+        CompanionLine("stu_bud_ok_1", CompanionTopic.BUDGET_ON_TRACK, "Nice pocket-money flow!", "You're pacing your daily spending like a pro. Keep those good vibes rolling!", "হাতখরচ একদম স্মার্টভাবে চলছে!", "প্রতিদিনের খরচের গতি দারুণ আছে—এভাবেই চালিয়ে যাও!"),
+        CompanionLine("stu_bud_t_1", CompanionTopic.BUDGET_TIGHT, "Snack check! Getting close", "Your budget's getting cozy—a couple of light spend days will keep the week breezy.", "একটু ব্রেক দেওয়ার সময়!", "বাজেট প্রায় শেষের দিকে—দু-একদিন হালকা খরচ করলে মাসটা আরামে কাটবে!"),
+        CompanionLine("stu_bud_o_1", CompanionTopic.BUDGET_OVER, "No biggie, bounce back!", "Every student goes over budget sometimes. Tweak the number and keep tracking!", "কোনো ব্যাপার না, আবার শুরু!", "মাঝেমধ্যে হাতখরচ একটু বেশি হয়েই যায়। মন খারাপ না করে পরের সপ্তাহটা সাজিয়ে নাও!"),
+    )
+
+    /**
+     * Concise, analytical, executive Professional Mode companion lines (EN & Bangladeshi BN).
+     */
+    val professionalLines: List<CompanionLine> = listOf(
+        CompanionLine("pro_bill_up_1", CompanionTopic.BILLS_UPCOMING, "Scheduled obligations pending", "Recurring commitments fall due shortly. Clear early to preserve cash-flow predictability.", "আসন্ন নির্ধারিত দায়বদ্ধতা", "নিয়মিত বিলগুলোর পরিশোধের তারিখ নিকটবর্তী। নগদ প্রবাহ স্থিতিশীল রাখতে আগাম সমন্বয় করুন।"),
+        CompanionLine("pro_bill_ok_1", CompanionTopic.BILLS_CLEAR, "Obligations current", "Zero urgent recurring commitments within the 5-day window. Operating runway is clear.", "সকল বিল হালনাগাদ", "আগামী ৫ দিনে কোনো জরুরি নির্ধারিত বিল নেই। আপনার আর্থিক প্রবাহ স্বাভাবিক রয়েছে।"),
+        CompanionLine("pro_debt_l_1", CompanionTopic.DEBTS_LENT, "Open receivables tracked", "Outstanding client or personal receivables remain open. Send a structured follow-up when ready.", "বকেয়া পাওনা পর্যবেক্ষণে", "আপনার বকেয়া পাওনা এখনো অনিষ্পত্তি অবস্থায় আছে। সুবিধামতো পেশাদার ফলো-আপ পাঠাতে পারেন।"),
+        CompanionLine("pro_debt_b_1", CompanionTopic.DEBTS_BORROWED, "Liability schedule active", "Active payables are factored into net position. Partial scheduled payments reduce monthly burden.", "দায় ও পরিশোধের সময়সূচি", "সক্রিয় দেনাগুলো নিট ব্যালেন্সে হিসাব করা হচ্ছে। কিস্তিতে পরিশোধে মাসিক চাপ কমে আসে।"),
+        CompanionLine("pro_debt_c_1", CompanionTopic.DEBTS_CLEAR, "Balance sheet clear", "No open receivables or liabilities recorded. Net liquidity reflects unencumbered capital.", "দেনা-পাওনা শূন্য", "কোনো বকেয়া দেনা বা পাওনা নেই। আপনার বর্তমান তারল্য সম্পূর্ণ দায়মুক্ত।"),
+        CompanionLine("pro_goal_e_1", CompanionTopic.GOALS_EARLY, "Reserve initialized", "Capital reserve is active in early accumulation. Automate regular transfers to compound velocity.", "সঞ্চয় তহবিল সূচিত", "লক্ষ্যমাত্রা তহবিল প্রাথমিক পর্যায়ে রয়েছে। নিয়মিত জমা নিশ্চিত করলে গতি বৃদ্ধি পাবে।"),
+        CompanionLine("pro_goal_m_1", CompanionTopic.GOALS_MID, "Mid-target allocation", "Savings reserve is progressing steadily through the midpoint. Maintain current contribution rate.", "মধ্যবর্তী অগ্রগতি", "সঞ্চয় লক্ষ্যমাত্রা স্থিতিশীল গতিতে মাঝপথে পৌঁছেছে। বর্তমান হার বজায় রাখুন।"),
+        CompanionLine("pro_goal_n_1", CompanionTopic.GOALS_NEARLY, "Final allocation tranche", "Target funding is approaching 100% completion. Prepare next capital priority.", "লক্ষ্যমাত্রার চূড়ান্ত ধাপ", "তহবিল প্রায় পূর্ণ হতে চলেছে। পরবর্তী আর্থিক অগ্রাধিকার নির্ধারণ করে রাখতে পারেন।"),
+        CompanionLine("pro_goal_c_1", CompanionTopic.GOALS_COMPLETE, "Target fully funded", "100% of allocated reserve achieved. Review liquidity surplus for reinvestment or buffer.", "লক্ষ্যমাত্রা পূর্ণ", "নির্ধারিত সঞ্চয় লক্ষ্য সম্পূর্ণ হয়েছে। উদ্বৃত্ত তারল্য নতুন পরিকল্পনায় যুক্ত করতে পারেন।"),
+        CompanionLine("pro_sav_s_1", CompanionTopic.SAVINGS_START, "Establish liquidity buffer", "Allocating a baseline monthly percentage establishes measurable financial resilience.", "তারল্য রিজার্ভ গড়ে তুলুন", "মাসিক আয়ের একটি নির্দিষ্ট অংশ আলাদা রাখলে দীর্ঘমেয়াদি আর্থিক নিরাপত্তা নিশ্চিত হয়।"),
+        CompanionLine("pro_sav_g_1", CompanionTopic.SAVINGS_STEADY, "Reserve trajectory positive", "Consistent surplus retention strengthens net worth growth and lowers risk exposure.", "রিজার্ভ প্রবৃদ্ধি ইতিবাচক", "নিয়মিত উদ্বৃত্ত সঞ্চয় আপনার নিট সম্পদ বৃদ্ধি ও আর্থিক ঝুঁকি কমাতে সহায়তা করছে।"),
+        CompanionLine("pro_bud_ok_1", CompanionTopic.BUDGET_ON_TRACK, "Spending within variance", "Current period burn rate tracks safely inside defined allocation limits.", "খরচ বাজেট সীমার মধ্যে", "চলতি সময়ের ব্যয়ের গতি নির্ধারিত বাজেট কাঠামোর ভেতরেই স্থিতিশীল রয়েছে।"),
+        CompanionLine("pro_bud_t_1", CompanionTopic.BUDGET_TIGHT, "Utilization nearing threshold", "Budget utilization exceeded 75%. Prioritize fixed obligations and trim discretionary outflow.", "বাজেট ব্যবহার ৭৫%+ হয়েছে", "নির্ধারিত সীমার ৭৫%-এর বেশি ব্যবহৃত হয়েছে। অপ্রয়োজনীয় ব্যয় কমিয়ে অগ্রাধিকার পুনর্বিন্যাস করুন।"),
+        CompanionLine("pro_bud_o_1", CompanionTopic.BUDGET_OVER, "Allocation variance detected", "Actual outflow surpassed the planned ceiling. Review category variance and rebalance cycle.", "বাজেট সীমা অতিক্রান্ত", "প্রকৃত ব্যয় পরিকল্পিত সীমা ছাড়িয়েছে। ক্যাটাগরি বিশ্লেষণ করে বাজেট পুনর্বিন্যাস করুন।"),
+    )
+
+    fun linesFor(
+        topic: CompanionTopic,
+        profile: com.example.core.ExperienceProfile,
+    ): List<CompanionLine> {
+        val specialized = when (profile) {
+            com.example.core.ExperienceProfile.STUDENT -> studentLines.filter { it.topic == topic }
+            com.example.core.ExperienceProfile.PROFESSIONAL -> professionalLines.filter { it.topic == topic }
+            com.example.core.ExperienceProfile.PERSONAL -> emptyList()
+        }
+        return if (specialized.isNotEmpty()) specialized else lines.filter { it.topic == topic }
+    }
 }

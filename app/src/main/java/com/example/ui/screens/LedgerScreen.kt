@@ -90,6 +90,7 @@ import com.example.ui.components.TransactionRowCard
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabModeDesignSystem
 import com.example.ui.theme.LocalReducedMotion
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -113,6 +114,7 @@ fun LedgerScreen(
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val isBn = state.prefs.language == AppLanguage.BN
@@ -232,7 +234,7 @@ fun LedgerScreen(
             top = 16.dp,
             bottom = 104.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(mode.itemSpacing),
     ) {
         // Editorial Header
         item {

@@ -494,6 +494,7 @@ fun HisabTheme(
     fontId: HisabFontId = HisabFontId.DEFAULT_CLASSIC,
     isBangla: Boolean = false,
     userReducedMotion: Boolean = false,
+    experienceProfile: com.example.core.ExperienceProfile = com.example.core.ExperienceProfile.PERSONAL,
     content: @Composable () -> Unit,
 ) {
     val useDark = when (themeMode) {
@@ -511,26 +512,53 @@ fun HisabTheme(
 
     val themeSpec = remember(themeId) { HisabThemeCatalog.specFor(themeId) }
     val fontPair = remember(fontId) { HisabFontLibrary.pairFor(fontId) }
+    val modeDesign = remember(experienceProfile) { HisabModeDesignSystems.forProfile(experienceProfile) }
 
-    val (colorScheme, extraColors) = remember(themeId, useDark, accentPreset) {
-        if (themeId == HisabThemeId.HISAB_DEFAULT && accentPreset != AccentPreset.ELECTRIC && accentPreset != AccentPreset.INDIGO) {
+    val (colorScheme, extraColors) = remember(themeId, useDark, accentPreset, modeDesign) {
+        val basePair = if (themeId == HisabThemeId.HISAB_DEFAULT && accentPreset != AccentPreset.ELECTRIC && accentPreset != AccentPreset.INDIGO) {
             val s = if (useDark) buildDarkFintechScheme(accentPreset) else buildLightFintechScheme(accentPreset)
             val e = if (useDark) buildDarkExtra(accentPreset) else buildLightExtra(accentPreset)
             s to e
         } else {
             themeSpec.colorSchemeFor(useDark) to themeSpec.extraFor(useDark)
         }
+        if (themeId == HisabThemeId.HISAB_DEFAULT && accentPreset == AccentPreset.ELECTRIC) {
+            val tintedExtra = basePair.second.copy(
+                heroStart = modeDesign.heroStart(useDark),
+                heroMid = modeDesign.heroMid(useDark),
+                heroEnd = modeDesign.heroEnd(useDark),
+                secondary = modeDesign.secondaryAccent,
+            )
+            basePair.first to tintedExtra
+        } else {
+            basePair
+        }
     }
-    val typography = remember(isBangla, fontPair) {
-        buildHisabTypography(isBangla = isBangla, fontPair = fontPair)
+    val typography = remember(isBangla, fontPair, modeDesign) {
+        val base = buildHisabTypography(isBangla = isBangla, fontPair = fontPair)
+        if (modeDesign.headingScale == 1f && modeDesign.bodyScale == 1f) {
+            base
+        } else {
+            base.copy(
+                displayLarge = base.displayLarge.copy(fontSize = base.displayLarge.fontSize * modeDesign.headingScale),
+                headlineLarge = base.headlineLarge.copy(fontSize = base.headlineLarge.fontSize * modeDesign.headingScale),
+                headlineMedium = base.headlineMedium.copy(fontSize = base.headlineMedium.fontSize * modeDesign.headingScale),
+                headlineSmall = base.headlineSmall.copy(fontSize = base.headlineSmall.fontSize * modeDesign.headingScale),
+                titleLarge = base.titleLarge.copy(fontSize = base.titleLarge.fontSize * modeDesign.headingScale),
+                bodyMedium = base.bodyMedium.copy(fontSize = base.bodyMedium.fontSize * modeDesign.bodyScale),
+                bodySmall = base.bodySmall.copy(fontSize = base.bodySmall.fontSize * modeDesign.bodyScale),
+            )
+        }
     }
-    val shapes = remember(themeSpec.cardRadius) {
+    val shapes = remember(themeSpec.cardRadius, themeId, modeDesign) {
+        val cardR = if (themeId == HisabThemeId.HISAB_DEFAULT) modeDesign.cardRadius else themeSpec.cardRadius
+        val ctrlR = if (themeId == HisabThemeId.HISAB_DEFAULT) modeDesign.controlRadius else (cardR - 6.dp).coerceAtLeast(10.dp)
         Shapes(
-            extraSmall = RoundedCornerShape(8.dp),
-            small = RoundedCornerShape(12.dp),
-            medium = RoundedCornerShape((themeSpec.cardRadius - 4.dp).coerceAtLeast(12.dp)),
-            large = RoundedCornerShape(themeSpec.cardRadius),
-            extraLarge = RoundedCornerShape(themeSpec.cardRadius + 4.dp),
+            extraSmall = RoundedCornerShape((ctrlR - 4.dp).coerceAtLeast(4.dp)),
+            small = RoundedCornerShape(ctrlR),
+            medium = RoundedCornerShape((cardR - 4.dp).coerceAtLeast(8.dp)),
+            large = RoundedCornerShape(cardR),
+            extraLarge = RoundedCornerShape(cardR + 4.dp),
         )
     }
 
@@ -540,6 +568,7 @@ fun HisabTheme(
         LocalHisabThemeId provides themeId,
         LocalHisabThemeSpec provides themeSpec,
         LocalHisabFontPair provides fontPair,
+        LocalHisabModeDesignSystem provides modeDesign,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

@@ -98,6 +98,8 @@ import com.example.i18n.HisabStrings
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabModeDesignSystem
+import com.example.ui.theme.ModeEmptyStateStyle
 import com.example.ui.theme.LocalHisabFontPair
 import com.example.ui.theme.LocalReducedMotion
 import com.example.ui.theme.hisabMixedScriptString
@@ -220,15 +222,16 @@ fun HisabHeroGlassCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
-    val shape = RoundedCornerShape(HisabSpacing.heroRadius)
+    val shape = RoundedCornerShape(mode.heroRadius)
     val heroBrush = remember(extra.heroStart, extra.heroMid, extra.heroEnd) {
         Brush.linearGradient(
             colors = listOf(extra.heroStart, extra.heroMid, extra.heroEnd),
         )
     }
-    val glowPrimary = extra.secondary.copy(alpha = 0.28f)
-    val glowAccent = extra.accent.copy(alpha = 0.18f)
+    val glowPrimary = mode.primaryAccent.copy(alpha = if (mode.showBubblyCornerOrbs) 0.34f else 0.24f)
+    val glowAccent = mode.secondaryAccent.copy(alpha = if (mode.showBubblyCornerOrbs) 0.24f else 0.16f)
     val heroInf = if (reduced) null else rememberInfiniteTransition(label = "hero_ambient_glow")
     val glowPhase = if (heroInf == null) {
         0.5f
@@ -237,7 +240,7 @@ fun HisabHeroGlassCard(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 5200, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = (5200 * mode.motionDurationMultiplier).toInt(), easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "hero_glow_phase",
@@ -251,7 +254,7 @@ fun HisabHeroGlassCard(
             initialValue = -0.6f,
             targetValue = 1.9f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 6200, easing = LinearEasing),
+                animation = tween(durationMillis = (6200 * mode.motionDurationMultiplier).toInt(), easing = LinearEasing),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "hero_glass_sheen",
@@ -260,7 +263,7 @@ fun HisabHeroGlassCard(
     }
     val (interaction, scale) = rememberPressScale(
         enabled = onClick != null,
-        targetScale = HisabMotion.PRESS_SCALE_CARD,
+        targetScale = mode.pressScaleCard,
     )
 
     Box(
@@ -270,6 +273,29 @@ fun HisabHeroGlassCard(
             .clip(shape)
             .background(heroBrush)
             .drawBehind {
+                if (mode.showSubtleGridOverlay) {
+                    // Crisp executive fintech dot/grid motif for Professional mode
+                    val step = 24.dp.toPx()
+                    val gridColor = Color.White.copy(alpha = 0.045f)
+                    var x = step
+                    while (x < size.width) {
+                        drawLine(gridColor, Offset(x, 0f), Offset(x, size.height), strokeWidth = 0.75.dp.toPx())
+                        x += step
+                    }
+                    var y = step
+                    while (y < size.height) {
+                        drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 0.75.dp.toPx())
+                        y += step
+                    }
+                    // Top accent hairline rule
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(mode.primaryAccent.copy(alpha = 0.85f), mode.secondaryAccent.copy(alpha = 0.70f), Color.Transparent),
+                        ),
+                        topLeft = Offset.Zero,
+                        size = androidx.compose.ui.geometry.Size(size.width, 2.5.dp.toPx()),
+                    )
+                }
                 val primaryCenter = Offset(
                     x = size.width * (0.82f + 0.08f * glowPhase),
                     y = size.height * (0.10f + 0.10f * glowPhase),
@@ -296,6 +322,19 @@ fun HisabHeroGlassCard(
                     radius = size.width * 0.50f,
                     center = accentCenter,
                 )
+                if (mode.showBubblyCornerOrbs) {
+                    // Playful airy floating bubble rings for Student mode
+                    drawCircle(
+                        color = Color.White.copy(alpha = 0.06f),
+                        radius = 42.dp.toPx(),
+                        center = Offset(size.width * 0.92f, size.height * (0.18f + 0.04f * glowPhase)),
+                    )
+                    drawCircle(
+                        color = mode.secondaryAccent.copy(alpha = 0.12f),
+                        radius = 22.dp.toPx(),
+                        center = Offset(size.width * 0.78f, size.height * (0.88f - 0.05f * glowPhase)),
+                    )
+                }
                 if (!reduced && sheenProgress in -0.25f..1.35f) {
                     val centerX = size.width * sheenProgress
                     val band = size.width * 0.28f
@@ -303,7 +342,7 @@ fun HisabHeroGlassCard(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.White.copy(alpha = 0.085f),
+                                Color.White.copy(alpha = if (mode.showSubtleGridOverlay) 0.045f else 0.085f),
                                 Color.Transparent,
                             ),
                             start = Offset(centerX - band, 0f),
@@ -312,7 +351,7 @@ fun HisabHeroGlassCard(
                     )
                 }
             }
-            .border(1.dp, extra.glassBorder, shape)
+            .border(mode.borderWidth, if (mode.showSubtleGridOverlay) mode.primaryAccent.copy(alpha = 0.35f) else extra.glassBorder, shape)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -339,13 +378,15 @@ fun HisabCard(
     elevated: Boolean = false,
     glass: Boolean = false,
     onClick: (() -> Unit)? = null,
-    contentPadding: Dp = 18.dp,
+    contentPadding: Dp = Dp.Unspecified,
     containerColor: Color? = null,
     borderColor: Color? = null,
     showBorder: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
+    val resolvedPadding = if (contentPadding == Dp.Unspecified) mode.cardPadding else contentPadding
     val bg = containerColor ?: when {
         glass && elevated -> extra.glassElevated
         glass -> extra.glassSurface
@@ -353,14 +394,23 @@ fun HisabCard(
         else -> extra.surface
     }
     val stroke = when {
-        borderColor != null -> BorderStroke(1.dp, borderColor)
-        glass || elevated -> BorderStroke(1.dp, extra.glassBorder)
-        showBorder -> BorderStroke(1.dp, extra.border)
+        borderColor != null -> BorderStroke(mode.borderWidth, borderColor)
+        glass || elevated -> BorderStroke(mode.borderWidth, if (mode.showTopAccentStripe) mode.primaryAccent.copy(alpha = 0.26f) else extra.glassBorder)
+        showBorder -> BorderStroke(mode.borderWidth, extra.border)
         else -> null
     }
-    val shape = RoundedCornerShape(HisabSpacing.cardRadius)
-    val glassModifier = if (glass) {
-        Modifier.drawBehind {
+    val shape = RoundedCornerShape(mode.cardRadius)
+    val surfaceDecorModifier = Modifier.drawBehind {
+        if (mode.showTopAccentStripe && (elevated || glass)) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(mode.primaryAccent.copy(alpha = 0.72f), mode.secondaryAccent.copy(alpha = 0.35f), Color.Transparent),
+                ),
+                topLeft = Offset.Zero,
+                size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()),
+            )
+        }
+        if (glass) {
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(
@@ -370,11 +420,18 @@ fun HisabCard(
                     endY = size.height * 0.45f,
                 ),
             )
+        } else if (mode.showBubblyCornerOrbs && elevated) {
+            drawCircle(
+                color = mode.primaryAccent.copy(alpha = 0.06f),
+                radius = 52.dp.toPx(),
+                center = Offset(size.width * 0.94f, size.height * 0.06f),
+            )
         }
-    } else Modifier
+    }
+    val shadowDp = if (elevated && !extra.isDark) mode.elevatedShadowDp else 0.dp
 
     if (onClick != null) {
-        val (interaction, scale) = rememberPressScale(targetScale = HisabMotion.PRESS_SCALE_CARD)
+        val (interaction, scale) = rememberPressScale(targetScale = mode.pressScaleCard)
         Surface(
             onClick = onClick,
             interactionSource = interaction,
@@ -384,10 +441,10 @@ fun HisabCard(
             shape = shape,
             color = bg,
             border = stroke,
-            shadowElevation = if (elevated && !extra.isDark) 2.dp else 0.dp,
+            shadowElevation = shadowDp,
         ) {
             Column(
-                modifier = glassModifier.padding(contentPadding),
+                modifier = surfaceDecorModifier.padding(resolvedPadding),
                 content = content,
             )
         }
@@ -397,10 +454,10 @@ fun HisabCard(
             shape = shape,
             color = bg,
             border = stroke,
-            shadowElevation = if (elevated && !extra.isDark) 2.dp else 0.dp,
+            shadowElevation = shadowDp,
         ) {
             Column(
-                modifier = glassModifier.padding(contentPadding),
+                modifier = surfaceDecorModifier.padding(resolvedPadding),
                 content = content,
             )
         }
@@ -909,7 +966,8 @@ fun BrandedEmptyState(
     onCtaClick: (() -> Unit)? = null,
 ) {
     val extra = LocalHisabExtraColors.current
-    val (icon, accent, bg) = when (kind) {
+    val mode = LocalHisabModeDesignSystem.current
+    val (_, baseAccent, bg) = when (kind) {
         EmptyStateKind.NO_TRANSACTIONS -> Triple(Icons.AutoMirrored.Outlined.ReceiptLong, extra.primary, extra.primarySoft)
         EmptyStateKind.NO_FILTER_MATCHES -> Triple(Icons.Outlined.SearchOff, extra.textSecondary, extra.subtleSurface)
         EmptyStateKind.INSUFFICIENT_ANALYTICS -> Triple(Icons.Outlined.Insights, extra.primary, extra.primarySoft)
@@ -921,38 +979,103 @@ fun BrandedEmptyState(
         EmptyStateKind.NO_ACCOUNTS -> Triple(Icons.Outlined.AccountBalanceWallet, extra.primary, extra.primarySoft)
         EmptyStateKind.SYNC_ERROR -> Triple(Icons.Outlined.CloudOff, extra.expense, extra.expenseSoft)
     }
+    val accent = if (kind == EmptyStateKind.NO_TRANSACTIONS || kind == EmptyStateKind.INSUFFICIENT_ANALYTICS) {
+        mode.primaryAccent
+    } else baseAccent
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 24.dp),
+            .padding(
+                horizontal = if (mode.emptyStateStyle == ModeEmptyStateStyle.EXECUTIVE_FRAMED) 14.dp else 20.dp,
+                vertical = if (mode.emptyStateStyle == ModeEmptyStateStyle.BUBBLY_CIRCLE) 26.dp else 20.dp,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         if (showIllustration) {
-            Box(
-                modifier = Modifier
-                    .size(68.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.22f),
-                                bg,
-                            ),
-                        ),
-                    )
-                    .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(20.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(HisabIconPack.emptyStateDrawable(kind)),
-                    contentDescription = title,
-                    tint = accent,
-                    modifier = Modifier.size(34.dp),
-                )
+            when (mode.emptyStateStyle) {
+                ModeEmptyStateStyle.BUBBLY_CIRCLE -> {
+                    // Airy playful double-ring circle halo for Student mode
+                    Box(
+                        modifier = Modifier
+                            .size(84.dp)
+                            .clip(CircleShape)
+                            .background(mode.primaryAccent.copy(alpha = 0.12f))
+                            .border(1.5.dp, mode.secondaryAccent.copy(alpha = 0.35f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(mode.primaryAccent.copy(alpha = 0.28f), mode.secondaryAccent.copy(alpha = 0.18f)),
+                                    ),
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(HisabIconPack.emptyStateDrawable(kind)),
+                                contentDescription = title,
+                                tint = mode.primaryAccent,
+                                modifier = Modifier.size(32.dp),
+                            )
+                        }
+                    }
+                }
+                ModeEmptyStateStyle.EXECUTIVE_FRAMED -> {
+                    // Crisp structured geometric frame for Professional mode
+                    Box(
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(extra.subtleSurface)
+                            .border(1.2.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .drawBehind {
+                                drawRect(
+                                    color = mode.secondaryAccent.copy(alpha = 0.85f),
+                                    topLeft = Offset.Zero,
+                                    size = androidx.compose.ui.geometry.Size(size.width, 2.5.dp.toPx()),
+                                )
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(HisabIconPack.emptyStateDrawable(kind)),
+                            contentDescription = title,
+                            tint = accent,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+                ModeEmptyStateStyle.BALANCED_ROUNDED -> {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.22f),
+                                        bg,
+                                    ),
+                                ),
+                            )
+                            .border(1.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(20.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(HisabIconPack.emptyStateDrawable(kind)),
+                            contentDescription = title,
+                            tint = accent,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (mode.emptyStateStyle == ModeEmptyStateStyle.EXECUTIVE_FRAMED) 12.dp else 16.dp))
         }
         HisabText(
             text = title,
@@ -968,11 +1091,11 @@ fun BrandedEmptyState(
             textAlign = TextAlign.Center,
         )
         if (ctaLabel != null && onCtaClick != null) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(if (mode.emptyStateStyle == ModeEmptyStateStyle.EXECUTIVE_FRAMED) 14.dp else 18.dp))
             HisabPrimaryButton(
                 text = ctaLabel,
                 onClick = onCtaClick,
-                modifier = Modifier.fillMaxWidth(0.76f),
+                modifier = Modifier.fillMaxWidth(if (mode.emptyStateStyle == ModeEmptyStateStyle.EXECUTIVE_FRAMED) 0.86f else 0.76f),
             )
         }
     }
@@ -984,6 +1107,7 @@ fun HisabShimmerBar(
     height: Dp = 18.dp,
 ) {
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     val alpha = if (reduced) {
         0.35f
@@ -992,7 +1116,7 @@ fun HisabShimmerBar(
         val anim by transition.animateFloat(
             initialValue = 0.22f,
             targetValue = 0.52f,
-            animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(mode.shimmerDurationMs, easing = LinearEasing), RepeatMode.Reverse),
             label = "shimmer_alpha",
         )
         anim
@@ -1001,7 +1125,7 @@ fun HisabShimmerBar(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape((mode.controlRadius / 2).coerceAtLeast(4.dp)))
             .background(extra.elevated.copy(alpha = alpha)),
     )
 }

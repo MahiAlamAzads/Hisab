@@ -63,8 +63,9 @@ object CompanionEngine {
         historyJson: String = "",
         nowMillis: Long = System.currentTimeMillis(),
         rotationSeed: Int = 0,
+        profile: com.example.core.ExperienceProfile = com.example.core.ExperienceProfile.PERSONAL,
     ): CompanionDisplayMessage {
-        val pool = CompanionDialogueLibrary.lines.filter { it.topic == topic }
+        val pool = CompanionDialogueLibrary.linesFor(topic, profile)
         require(pool.isNotEmpty()) { "Missing companion dialogue pool for $topic" }
         val history = parseHistory(historyJson)
         val lastEntry = history[topic.name]

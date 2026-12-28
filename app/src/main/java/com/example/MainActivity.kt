@@ -412,6 +412,7 @@ private fun HisabRoot(
         fontId = state.prefs.selectedFontId,
         isBangla = state.prefs.language == AppLanguage.BN,
         userReducedMotion = state.prefs.reducedMotion,
+        experienceProfile = state.prefs.experienceProfile,
     ) {
         val reduced = LocalReducedMotion.current
         val rootStage = when {
@@ -812,6 +813,8 @@ private fun HisabRoot(
                                                 moreSubRoute = MoreSubRoute.ACCOUNTS
                                             },
                                             onRetrySync = vm::triggerCloudSync,
+                                            onToggleProWidget = vm::toggleProWidgetVisibility,
+                                            onResetProWidgets = vm::resetProWidgetVisibility,
                                             onEditTransaction = { tx ->
                                                 editingTx = tx
                                                 quickVoice = false
@@ -965,6 +968,7 @@ private fun HisabRoot(
         ProfileTransitionOverlay(
             profile = state.prefs.experienceProfile,
             triggerNonce = state.profileSwitchNonce,
+            strings = state.strings,
         )
         }
     }

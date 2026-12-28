@@ -66,6 +66,7 @@ import com.example.ui.components.velocityTilt
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabModeDesignSystem
 import com.example.ui.theme.LocalReducedMotion
 
 @Composable
@@ -82,6 +83,7 @@ fun MoreHubScreen(
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
@@ -98,12 +100,12 @@ fun MoreHubScreen(
             top = 16.dp,
             bottom = 104.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+        verticalArrangement = Arrangement.spacedBy(mode.sectionGap),
     ) {
         // Editorial Screen Title + Active Experience Profile Pill
         item {
             val profileCfg = state.profileConfig
-            val profileAccent = Color(profileCfg.accentHex)
+            val profileAccent = mode.primaryAccent
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -117,9 +119,9 @@ fun MoreHubScreen(
                     )
                     Surface(
                         onClick = onOpenSettings,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(mode.controlRadius),
                         color = profileAccent.copy(alpha = 0.14f),
-                        border = BorderStroke(1.dp, profileAccent.copy(alpha = 0.36f)),
+                        border = BorderStroke(mode.borderWidth, profileAccent.copy(alpha = 0.36f)),
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("more_active_profile_chip"),

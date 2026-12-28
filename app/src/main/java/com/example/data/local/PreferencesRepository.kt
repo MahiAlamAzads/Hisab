@@ -77,6 +77,7 @@ data class UserPreferences(
     val companionHistoryJson: String = "",
     val friendReminderDailyCount: Int = 0,
     val friendReminderDayKey: String = "",
+    val proHiddenWidgets: Set<String> = emptySet(),
 ) {
     val hasPinLock: Boolean get() = !pinHash.isNullOrBlank() && !pinSalt.isNullOrBlank()
     fun isThemeUnlocked(id: HisabThemeId): Boolean = !id.requiresRewardUnlock || id.key in unlockedThemeIds
@@ -134,6 +135,7 @@ class PreferencesRepository(private val context: Context) {
         val FRIEND_REMINDER_COUNT = intPreferencesKey("friend_reminder_daily_count")
         val FRIEND_REMINDER_DAY_KEY = stringPreferencesKey("friend_reminder_day_key")
         val FRIEND_REMINDER_COOLDOWNS = stringPreferencesKey("friend_reminder_cooldowns_json")
+        val PRO_HIDDEN_WIDGETS = stringSetPreferencesKey("pro_hidden_widgets")
     }
 
     val preferences: Flow<UserPreferences> = context.hisabPrefsStore.data.map { prefs ->
@@ -203,6 +205,7 @@ class PreferencesRepository(private val context: Context) {
             companionHistoryJson = prefs[Keys.COMPANION_HISTORY_JSON] ?: "",
             friendReminderDailyCount = prefs[Keys.FRIEND_REMINDER_COUNT] ?: 0,
             friendReminderDayKey = prefs[Keys.FRIEND_REMINDER_DAY_KEY] ?: "",
+            proHiddenWidgets = prefs[Keys.PRO_HIDDEN_WIDGETS] ?: emptySet(),
         )
     }
 
@@ -383,6 +386,19 @@ class PreferencesRepository(private val context: Context) {
         context.hisabPrefsStore.edit {
             it[Keys.EXPERIENCE_PROFILE] = profile.key
             it[Keys.EXPERIENCE_PROFILE_UPDATED_AT] = updatedAtMillis
+        }
+    }
+
+    suspend fun toggleProWidgetVisibility(widgetKey: String) {
+        context.hisabPrefsStore.edit { prefs ->
+            val current = prefs[Keys.PRO_HIDDEN_WIDGETS] ?: emptySet()
+            prefs[Keys.PRO_HIDDEN_WIDGETS] = if (widgetKey in current) current - widgetKey else current + widgetKey
+        }
+    }
+
+    suspend fun resetProWidgetVisibility() {
+        context.hisabPrefsStore.edit { prefs ->
+            prefs.remove(Keys.PRO_HIDDEN_WIDGETS)
         }
     }
 

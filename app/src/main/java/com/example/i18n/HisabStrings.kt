@@ -762,6 +762,22 @@ interface HisabStrings {
     val openNotificationCenterAction: String
     val notifTimePickerTitle: String
     val notifPermissionLater: String
+    val studentPocketMoneyLabel: String
+    val studentDailySpendLabel: String
+    val studentRemainingBudgetLabel: String
+    val studentSavingsTotalLabel: String
+    val proSavingsRateLabel: String
+    val proDailyRunRateLabel: String
+    val proLiquidityLabel: String
+    val proAccountsActiveLabel: String
+    val proCustomizeDashboard: String
+    val proCustomizeDashboardSubtitle: String
+    val proResetLayout: String
+    val proAnalyticsHeaderTag: String
+    val studentSimpleInsightsTag: String
+    val personalOverviewTag: String
+    val modeSwitchingToLabel: String
+    val modeDataSafeNote: String
 }
 
 fun stringsFor(language: AppLanguage): HisabStrings = if (language == AppLanguage.BN) BanglaStrings else EnglishStrings
@@ -1565,6 +1581,22 @@ object EnglishStrings : HisabStrings {
     override val openNotificationCenterAction = "Open Notification Center"
     override val notifTimePickerTitle = "Choose daily reminder time"
     override val notifPermissionLater = "Not now"
+    override val studentPocketMoneyLabel = "Pocket Money"
+    override val studentDailySpendLabel = "Daily Spend"
+    override val studentRemainingBudgetLabel = "Left to Spend"
+    override val studentSavingsTotalLabel = "Saved So Far"
+    override val proSavingsRateLabel = "Savings Rate"
+    override val proDailyRunRateLabel = "Daily Run-Rate"
+    override val proLiquidityLabel = "Liquid Assets"
+    override val proAccountsActiveLabel = "Active Accounts"
+    override val proCustomizeDashboard = "Customize layout"
+    override val proCustomizeDashboardSubtitle = "Show or hide sections on your Professional dashboard. Your data always stays intact."
+    override val proResetLayout = "Reset default"
+    override val proAnalyticsHeaderTag = "Executive Analytics"
+    override val studentSimpleInsightsTag = "Easy Money Snapshot"
+    override val personalOverviewTag = "Monthly Harmony"
+    override val modeSwitchingToLabel = "Switching to"
+    override val modeDataSafeNote = "All accounts & records preserved"
 }
 
 object BanglaStrings : HisabStrings {
@@ -2362,4 +2394,20 @@ object BanglaStrings : HisabStrings {
     override val openNotificationCenterAction = "নোটিফিকেশন সেন্টার খুলুন"
     override val notifTimePickerTitle = "দৈনিক রিমাইন্ডারের সময় বেছে নিন"
     override val notifPermissionLater = "এখন নয়"
+    override val studentPocketMoneyLabel = "হাতখরচ"
+    override val studentDailySpendLabel = "আজকের খরচ"
+    override val studentRemainingBudgetLabel = "বাকি বাজেট"
+    override val studentSavingsTotalLabel = "মোট জমানো"
+    override val proSavingsRateLabel = "সঞ্চয়ের হার"
+    override val proDailyRunRateLabel = "দৈনিক ব্যয়ের হার"
+    override val proLiquidityLabel = "নগদ তারল্য"
+    override val proAccountsActiveLabel = "সক্রিয় অ্যাকাউন্ট"
+    override val proCustomizeDashboard = "লেআউট সাজান"
+    override val proCustomizeDashboardSubtitle = "প্রফেশনাল ড্যাশবোর্ডে কোন অংশগুলো দেখবেন তা ঠিক করুন। আপনার কোনো ডেটা পরিবর্তন হবে না।"
+    override val proResetLayout = "ডিফল্টে ফিরুন"
+    override val proAnalyticsHeaderTag = "বিস্তারিত আর্থিক বিশ্লেষণ"
+    override val studentSimpleInsightsTag = "সহজ হিসাব সারসংক্ষেপ"
+    override val personalOverviewTag = "মাসিক ভারসাম্য"
+    override val modeSwitchingToLabel = "চালু হচ্ছে"
+    override val modeDataSafeNote = "সব অ্যাকাউন্ট ও লেনদেন সুরক্ষিত আছে"
 }

@@ -95,9 +95,11 @@ import com.example.ui.components.MetricTone
 import com.example.ui.components.MoneyText
 import com.example.ui.components.MonthlyReportHubSection
 import com.example.ui.components.rememberPressScale
+import com.example.core.ExperienceProfile
 import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
+import com.example.ui.theme.LocalHisabModeDesignSystem
 import com.example.ui.theme.LocalReducedMotion
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -121,6 +123,7 @@ fun InsightsScreen(
 ) {
     val s = state.strings
     val extra = LocalHisabExtraColors.current
+    val mode = LocalHisabModeDesignSystem.current
     val reduced = LocalReducedMotion.current
     val cur = state.prefs.defaultCurrency
     val bnDigits = state.prefs.useBanglaDigits
@@ -130,6 +133,8 @@ fun InsightsScreen(
     val scope = rememberCoroutineScope()
 
     val profileCfg = state.profileConfig
+    val isProMode = profileCfg.profile == ExperienceProfile.PROFESSIONAL
+    val isStudentMode = profileCfg.profile == ExperienceProfile.STUDENT
     var timeframe by remember(profileCfg.profile) {
         mutableStateOf(
             if (profileCfg.defaultOverviewRangeDays <= 7) AnalyticsTimeframe.WEEK else AnalyticsTimeframe.MONTH
@@ -215,12 +220,41 @@ fun InsightsScreen(
             top = 16.dp,
             bottom = 104.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(mode.sectionGap),
     ) {
         // Header & Timeframe Selector
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                HisabText(s.insightsPageTitle, style = MaterialTheme.typography.headlineLarge, color = extra.textPrimary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HisabText(
+                        s.insightsPageTitle,
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = extra.textPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(mode.controlRadius),
+                        color = mode.primaryAccent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, mode.primaryAccent.copy(alpha = 0.36f)),
+                        modifier = Modifier.testTag("insights_mode_tag"),
+                    ) {
+                        HisabText(
+                            text = when (profileCfg.profile) {
+                                ExperienceProfile.STUDENT -> s.studentSimpleInsightsTag
+                                ExperienceProfile.PROFESSIONAL -> s.proAnalyticsHeaderTag
+                                ExperienceProfile.PERSONAL -> s.personalOverviewTag
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = mode.primaryAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        )
+                    }
+                }
                 HisabScrollablePillStrip(
                     options = listOf(
                         AnalyticsTimeframe.WEEK to s.timeframeWeek,
@@ -236,12 +270,55 @@ fun InsightsScreen(
                         selectedTrendIdx = null
                     },
                 )
-                if (profileCfg.insightsCompactMode) {
+                if (isStudentMode) {
                     HisabText(
                         text = s.profileStudentCompactNote,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color(profileCfg.accentHex),
+                        color = mode.primaryAccent,
                     )
+                }
+            }
+        }
+
+        // Professional Mode: Crisp executive KPI summary grid
+        if (isProMode && timeframeTxs.isNotEmpty()) {
+            item(key = "pro_insights_kpi_grid") {
+                val savingsRate = if (tfIncomeMinor > 0L) {
+                    (((tfIncomeMinor - tfExpenseMinor) * 100L) / tfIncomeMinor).toInt().coerceIn(-999, 100)
+                } else 0
+                val dailyAvg = tfExpenseMinor / timeframe.daysBack.toLong().coerceAtLeast(1L)
+                Row(
+                    modifier = Modifier.fillMaxWidth().testTag("pro_insights_kpi_strip"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    HisabCard(
+                        contentPadding = 12.dp,
+                        elevated = true,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        HisabText(s.proSavingsRateLabel, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        HisabText(
+                            text = "${if (bnDigits) MoneyMath.toBanglaDigits("$savingsRate") else "$savingsRate"}%",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = if (savingsRate >= 15) extra.income else mode.secondaryAccent,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    HisabCard(
+                        contentPadding = 12.dp,
+                        elevated = true,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        HisabText(s.proDailyRunRateLabel, style = MaterialTheme.typography.labelSmall, color = extra.textSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        MoneyText(
+                            text = MoneyMath.formatMoney(dailyAvg, cur, bnDigits, privacyMasked = masked),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extra.textPrimary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
         }
@@ -327,32 +404,33 @@ fun InsightsScreen(
                     Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
                         val incW = if (animIncRatio > 0f) (animIncRatio * size.width).coerceAtLeast(10.dp.toPx()) else 0f
                         val expW = if (animExpRatio > 0f) (animExpRatio * size.width).coerceAtLeast(10.dp.toPx()) else 0f
+                        val barCr = mode.chartBarCornerRadiusDp.dp.toPx()
                         drawRoundRect(
                             color = extra.subtleSurface,
                             topLeft = Offset(0f, 4.dp.toPx()),
                             size = Size(size.width, 18.dp.toPx()),
-                            cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                            cornerRadius = CornerRadius(barCr, barCr),
                         )
                         if (incW > 0f) {
                             drawRoundRect(
-                                brush = Brush.horizontalGradient(listOf(extra.income, extra.accent)),
+                                brush = Brush.horizontalGradient(listOf(extra.income, mode.secondaryAccent)),
                                 topLeft = Offset(0f, 4.dp.toPx()),
                                 size = Size(incW, 18.dp.toPx()),
-                                cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                                cornerRadius = CornerRadius(barCr, barCr),
                             )
                         }
                         drawRoundRect(
                             color = extra.subtleSurface,
                             topLeft = Offset(0f, 34.dp.toPx()),
                             size = Size(size.width, 18.dp.toPx()),
-                            cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                            cornerRadius = CornerRadius(barCr, barCr),
                         )
                         if (expW > 0f) {
                             drawRoundRect(
                                 brush = Brush.horizontalGradient(listOf(extra.expense, extra.expense.copy(alpha = 0.72f))),
                                 topLeft = Offset(0f, 34.dp.toPx()),
                                 size = Size(expW, 18.dp.toPx()),
-                                cornerRadius = CornerRadius(9.dp.toPx(), 9.dp.toPx()),
+                                cornerRadius = CornerRadius(barCr, barCr),
                             )
                         }
                     }
@@ -518,8 +596,8 @@ fun InsightsScreen(
                                         )
                                         drawPath(
                                             path = linePath,
-                                            color = lineColor,
-                                            style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
+                                            color = mode.primaryAccent,
+                                            style = Stroke(width = mode.chartLineStrokeDp.dp.toPx(), cap = StrokeCap.Round),
                                         )
                                     }
                                     pts.forEachIndexed { idx, p ->

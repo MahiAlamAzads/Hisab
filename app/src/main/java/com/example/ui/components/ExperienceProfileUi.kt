@@ -121,10 +121,15 @@ fun ProfileSelectionCard(
         painterResource(config.illustrationRes)
     } else null
 
+    val cardRadius = when (config.profile) {
+        ExperienceProfile.STUDENT -> 26.dp
+        ExperienceProfile.PERSONAL -> 20.dp
+        ExperienceProfile.PROFESSIONAL -> 12.dp
+    }
     Surface(
         onClick = onSelect,
         interactionSource = interaction,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(cardRadius),
         color = cardBg,
         border = BorderStroke(borderWidth, borderColor),
         modifier = modifier
@@ -139,7 +144,7 @@ fun ProfileSelectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(if (compact) 86.dp else 120.dp)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+                    .clip(RoundedCornerShape(topStart = cardRadius, topEnd = cardRadius))
                     .background(Color(0xFF0B1526)),
             ) {
                 AsyncImage(
@@ -663,7 +668,7 @@ fun ProfileThumbnailCard(
 }
 
 /**
- * Lightweight, non-blocking 60fps profile-switch radial accent wave overlay.
+ * Lightweight, non-blocking 60fps profile-switch radial accent wave + brief mode identity reveal.
  * Triggered ONLY when [triggerNonce] > 0 (never on app launch) and skipped under reducedMotion.
  */
 @Composable
@@ -671,6 +676,7 @@ fun ProfileTransitionOverlay(
     profile: ExperienceProfile,
     triggerNonce: Int,
     modifier: Modifier = Modifier,
+    strings: HisabStrings? = null,
 ) {
     val reduced = LocalReducedMotion.current
     val progress = remember { Animatable(0f) }
@@ -682,7 +688,7 @@ fun ProfileTransitionOverlay(
             progress.snapTo(0f)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 780, easing = FastOutSlowInEasing),
             )
             visible = false
         }
@@ -692,33 +698,100 @@ fun ProfileTransitionOverlay(
     val cfg = ExperienceProfileCatalog.configFor(profile)
     val accent = Color(cfg.accentHex)
     val accent2 = Color(cfg.accentSecondaryHex)
+    val extra = LocalHisabExtraColors.current
+    val p = progress.value
+    // Smooth enter (0..0.24), brief hold (0.24..0.68), smooth exit (0.68..1.0)
+    val badgeAlpha = when {
+        p < 0.24f -> (p / 0.24f).coerceIn(0f, 1f)
+        p < 0.68f -> 1f
+        else -> ((1f - p) / 0.32f).coerceIn(0f, 1f)
+    }
+    val badgeScale = 0.90f + 0.10f * badgeAlpha
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        val p = progress.value
-        val fade = (1f - p).coerceIn(0f, 1f)
-        val center = Offset(size.width * 0.5f, size.height * 0.22f)
-        val maxR = size.maxDimension * 1.15f
-        val r = maxR * p
+    Box(
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val fade = (1f - p).coerceIn(0f, 1f)
+            val center = Offset(size.width * 0.5f, size.height * 0.30f)
+            val maxR = size.maxDimension * 1.15f
+            val r = maxR * p
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    accent.copy(alpha = 0.20f * fade),
-                    accent2.copy(alpha = 0.10f * fade),
-                    Color.Transparent,
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = 0.24f * fade),
+                        accent2.copy(alpha = 0.12f * fade),
+                        Color.Transparent,
+                    ),
+                    center = center,
+                    radius = r.coerceAtLeast(1f),
                 ),
-                center = center,
                 radius = r.coerceAtLeast(1f),
-            ),
-            radius = r.coerceAtLeast(1f),
-            center = center,
-        )
-        drawCircle(
-            color = accent.copy(alpha = 0.42f * fade),
-            radius = r.coerceAtLeast(1f),
-            center = center,
-            style = Stroke(width = (3.dp.toPx() * fade).coerceAtLeast(0.5f)),
-        )
+                center = center,
+            )
+            drawCircle(
+                color = accent.copy(alpha = 0.45f * fade),
+                radius = r.coerceAtLeast(1f),
+                center = center,
+                style = Stroke(width = (3.dp.toPx() * fade).coerceAtLeast(0.5f)),
+            )
+        }
+        if (strings != null && badgeAlpha > 0.02f) {
+            val modeShape = when (profile) {
+                ExperienceProfile.STUDENT -> RoundedCornerShape(28.dp)
+                ExperienceProfile.PERSONAL -> RoundedCornerShape(20.dp)
+                ExperienceProfile.PROFESSIONAL -> RoundedCornerShape(12.dp)
+            }
+            Surface(
+                shape = modeShape,
+                color = extra.elevated.copy(alpha = (0.95f * badgeAlpha).coerceIn(0f, 1f)),
+                border = BorderStroke(1.5.dp, accent.copy(alpha = (0.65f * badgeAlpha).coerceIn(0f, 1f))),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .scale(badgeScale)
+                    .padding(horizontal = 24.dp)
+                    .testTag("profile_transition_identity_badge"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(if (profile == ExperienceProfile.STUDENT) CircleShape else RoundedCornerShape(10.dp))
+                            .background(
+                                Brush.linearGradient(listOf(accent.copy(alpha = 0.28f), accent2.copy(alpha = 0.22f))),
+                            )
+                            .border(1.dp, accent.copy(alpha = 0.55f), if (profile == ExperienceProfile.STUDENT) CircleShape else RoundedCornerShape(10.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(cfg.iconRes),
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        HisabText(
+                            text = "${strings.modeSwitchingToLabel} ${cfg.title(strings)}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = extra.textPrimary.copy(alpha = badgeAlpha),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        HisabText(
+                            text = strings.modeDataSafeNote,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = extra.textSecondary.copy(alpha = badgeAlpha),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

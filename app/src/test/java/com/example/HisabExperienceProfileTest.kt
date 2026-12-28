@@ -420,4 +420,120 @@ class HisabExperienceProfileTest {
 
         assertEquals(ExperienceProfile.STUDENT, changedTo)
     }
+
+    @Test
+    fun modeDesignSystemsAreVisuallyDistinctAcrossAllDimensions() {
+        val stu = com.example.ui.theme.HisabModeDesignSystems.student
+        val per = com.example.ui.theme.HisabModeDesignSystems.personal
+        val pro = com.example.ui.theme.HisabModeDesignSystems.professional
+
+        // Distinct corner geometry & density
+        assertTrue(stu.cardRadius > per.cardRadius && per.cardRadius > pro.cardRadius)
+        assertTrue(stu.heroRadius > per.heroRadius && per.heroRadius > pro.heroRadius)
+        assertTrue(stu.cardPadding > per.cardPadding && per.cardPadding > pro.cardPadding)
+        assertTrue(stu.sectionGap > per.sectionGap && per.sectionGap > pro.sectionGap)
+
+        // Distinct accents, empty states & chart geometry
+        assertEquals(3, setOf(stu.primaryAccent, per.primaryAccent, pro.primaryAccent).size)
+        assertEquals(3, setOf(stu.emptyStateStyle, per.emptyStateStyle, pro.emptyStateStyle).size)
+        assertTrue(stu.chartBarCornerRadiusDp > per.chartBarCornerRadiusDp && per.chartBarCornerRadiusDp > pro.chartBarCornerRadiusDp)
+        assertTrue(stu.chartLineStrokeDp > per.chartLineStrokeDp && per.chartLineStrokeDp > pro.chartLineStrokeDp)
+
+        // Distinct motion personality
+        assertTrue(stu.motionDurationMultiplier > per.motionDurationMultiplier && per.motionDurationMultiplier > pro.motionDurationMultiplier)
+        assertTrue(stu.springDamping < per.springDamping && per.springDamping < pro.springDamping)
+        assertTrue(stu.showBubblyCornerOrbs && !per.showBubblyCornerOrbs && !pro.showBubblyCornerOrbs)
+        assertTrue(pro.showSubtleGridOverlay && pro.showTopAccentStripe)
+    }
+
+    @Test
+    fun companionDialogueHasDistinctTonePerModeInEnglishAndBangla() {
+        val topic = com.example.companion.CompanionTopic.BUDGET_ON_TRACK
+        val stuEn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = false, profile = ExperienceProfile.STUDENT)
+        val perEn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = false, profile = ExperienceProfile.PERSONAL)
+        val proEn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = false, profile = ExperienceProfile.PROFESSIONAL)
+        assertEquals(3, setOf(stuEn.id, perEn.id, proEn.id).size)
+        assertEquals(3, setOf(stuEn.title, perEn.title, proEn.title).size)
+
+        val stuBn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = true, profile = ExperienceProfile.STUDENT)
+        val perBn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = true, profile = ExperienceProfile.PERSONAL)
+        val proBn = com.example.companion.CompanionEngine.pickMessage(topic, isBangla = true, profile = ExperienceProfile.PROFESSIONAL)
+        assertEquals(3, setOf(stuBn.title, perBn.title, proBn.title).size)
+    }
+
+    @Test
+    fun studentHomeRendersPocketMoneyTilesAndHidesAccountsCarousel() {
+        val state = buildState(ExperienceProfile.STUDENT, AppLanguage.EN)
+        composeRule.setContent {
+            HisabTheme(experienceProfile = ExperienceProfile.STUDENT, isBangla = false, userReducedMotion = true) {
+                HomeDashboardScreen(
+                    state = state,
+                    onTogglePrivacy = {},
+                    onOpenSettings = {},
+                    onQuickAdd = { _, _, _ -> },
+                    onOpenLedger = {},
+                    onOpenBudgets = {},
+                    onEditTransaction = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("student_hero_tiles").assertIsDisplayed()
+        composeRule.onNodeWithText(EnglishStrings.studentPocketMoneyLabel).assertIsDisplayed()
+        composeRule.onNodeWithText(EnglishStrings.accountsTitle).assertDoesNotExist()
+    }
+
+    @Test
+    fun professionalHomeRendersKpiStripAndCustomizeSheetTogglesWidgets() {
+        var toggledWidget: String? = null
+        val state = buildState(ExperienceProfile.PROFESSIONAL, AppLanguage.EN)
+        composeRule.setContent {
+            HisabTheme(experienceProfile = ExperienceProfile.PROFESSIONAL, isBangla = false, userReducedMotion = true) {
+                HomeDashboardScreen(
+                    state = state,
+                    onTogglePrivacy = {},
+                    onOpenSettings = {},
+                    onQuickAdd = { _, _, _ -> },
+                    onOpenLedger = {},
+                    onOpenBudgets = {},
+                    onEditTransaction = {},
+                    onToggleProWidget = { toggledWidget = it },
+                )
+            }
+        }
+        composeRule.onNodeWithTag("pro_hero_kpi_strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("pro_customize_dashboard_btn").performClick()
+        composeRule.onNodeWithTag("pro_customize_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("pro_widget_toggle_smart_insight").performClick()
+        assertEquals(HomeWidgetId.SMART_INSIGHT.name, toggledWidget)
+    }
+
+    @Test
+    fun insightsScreenShowsDistinctModeTagPerProfile() {
+        val proState = buildState(ExperienceProfile.PROFESSIONAL, AppLanguage.EN)
+        composeRule.setContent {
+            HisabTheme(experienceProfile = ExperienceProfile.PROFESSIONAL, isBangla = false, userReducedMotion = true) {
+                com.example.ui.screens.InsightsScreen(
+                    state = proState,
+                    onExportCsv = { "" },
+                    onOpenSplitter = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("insights_mode_tag").assertIsDisplayed()
+        composeRule.onNodeWithText(EnglishStrings.proAnalyticsHeaderTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun profileTransitionOverlaySkipsUnderReducedMotion() {
+        composeRule.setContent {
+            HisabTheme(experienceProfile = ExperienceProfile.STUDENT, isBangla = false, userReducedMotion = true) {
+                com.example.ui.components.ProfileTransitionOverlay(
+                    profile = ExperienceProfile.STUDENT,
+                    triggerNonce = 2,
+                    strings = EnglishStrings,
+                )
+            }
+        }
+        composeRule.onNodeWithTag("profile_transition_identity_badge").assertDoesNotExist()
+    }
 }

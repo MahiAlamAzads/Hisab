@@ -264,6 +264,7 @@ fun PlanHubScreen(
                                 historyJson = state.prefs.companionHistoryJson,
                                 strings = s,
                                 onMessageDisplayed = onCompanionDisplayed,
+                                profile = state.prefs.experienceProfile,
                             )
                         }
                         item {
@@ -621,6 +622,7 @@ fun PlanHubScreen(
                                 historyJson = state.prefs.companionHistoryJson,
                                 strings = s,
                                 onMessageDisplayed = onCompanionDisplayed,
+                                profile = state.prefs.experienceProfile,
                             )
                         }
                         item {
@@ -816,6 +818,7 @@ fun PlanHubScreen(
                                 historyJson = state.prefs.companionHistoryJson,
                                 strings = s,
                                 onMessageDisplayed = onCompanionDisplayed,
+                                profile = state.prefs.experienceProfile,
                             )
                         }
                         item {
@@ -1101,6 +1104,7 @@ fun PlanHubScreen(
                                 historyJson = state.prefs.companionHistoryJson,
                                 strings = s,
                                 onMessageDisplayed = onCompanionDisplayed,
+                                profile = state.prefs.experienceProfile,
                             )
                         }
                         item {
