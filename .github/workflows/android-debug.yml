@@ -173,7 +173,11 @@ jobs:
           PKG_LINE="$(printf '%s\n' "$BADGING" | grep -m1 "^package:")"
           printf '%s\n' "$PKG_LINE"
 
-          ACTUAL_APP_ID="$(printf '%s' "$PKG_LINE" | sed -n "s/.*name='\([^']*\)'.*/\1/p")"
+          ACTUAL_APP_ID="$(printf '%s\n' "$PKG_LINE" | sed -n "s/^package:[[:space:]]*name='\([^']*\)'.*/\1/p")"
+          if [ -z "$ACTUAL_APP_ID" ]; then
+            echo "::error::Could not extract applicationId from aapt2 package line: $PKG_LINE"
+            exit 1
+          fi
           if [ "$ACTUAL_APP_ID" != "$EXPECTED_APP_ID" ]; then
             echo "::error::Unexpected applicationId '$ACTUAL_APP_ID' (expected '$EXPECTED_APP_ID')."
             exit 1
