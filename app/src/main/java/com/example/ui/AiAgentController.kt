@@ -377,13 +377,16 @@ class AiAgentController(
             _uiState.update { it.copy(errorMessage = "Voice recognizer unavailable.") }
             return
         }
+        if (_uiState.value.realtimeStatus != RealtimeCallStatus.IDLE) {
+            stopRealtimeCall()
+        }
         if (_uiState.value.voiceChatListening) {
             ctrl.stopListening()
             _uiState.update { it.copy(voiceChatListening = false, voiceAmplitude = 0f) }
             return
         }
         val lang = actionBridge.currentState().prefs.language
-        _uiState.update { it.copy(voiceChatListening = true, voiceChatPartialTranscript = "", errorMessage = null) }
+        _uiState.update { it.copy(mode = AiChatMode.VOICE, voiceChatListening = true, voiceChatPartialTranscript = "", errorMessage = null) }
         ctrl.startListening(
             language = lang,
             onPartial = { partial -> _uiState.update { it.copy(voiceChatPartialTranscript = partial) } },
@@ -413,6 +416,11 @@ class AiAgentController(
 
     fun startRealtimeCall() {
         if (_uiState.value.realtimeStatus != RealtimeCallStatus.IDLE) return
+        if (_uiState.value.voiceChatListening) {
+            speechController?.stopListening()
+            _uiState.update { it.copy(voiceChatListening = false, voiceChatPartialTranscript = "", voiceAmplitude = 0f) }
+        }
+        speechController?.stopSpeaking()
         scope.launch {
             val cfg = vaultRepo.getActiveProviderConfigOnce()
             if (!cfg.isConfigured) {

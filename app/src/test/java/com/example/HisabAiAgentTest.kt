@@ -600,9 +600,11 @@ class HisabAiAgentTest {
         }
 
         composeRule.onNodeWithTag("ai_agent_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("ai_mode_text").assertIsDisplayed()
-        composeRule.onNodeWithTag("ai_mode_voice").assertIsDisplayed()
-        composeRule.onNodeWithTag("ai_mode_realtime").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_chat_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_voice_ptt_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_realtime_call_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_quick_action_voice").assertIsDisplayed()
+        composeRule.onNodeWithTag("ai_quick_action_live").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_tool_approval_card").assertIsDisplayed()
         composeRule.onNodeWithTag("ai_approve_tool_btn").performClick()
         assertTrue(approvedClicked)

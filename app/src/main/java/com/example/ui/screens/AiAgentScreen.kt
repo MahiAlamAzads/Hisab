@@ -5,7 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,10 +13,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,9 +46,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.CallEnd
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.GraphicEq
@@ -66,7 +66,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -105,11 +104,17 @@ import com.example.ui.components.HisabIconActionButton
 import com.example.ui.components.HisabPrimaryButton
 import com.example.ui.components.HisabSecondaryButton
 import com.example.ui.components.HisabText
-import com.example.ui.theme.HisabMotion
 import com.example.ui.theme.HisabSpacing
 import com.example.ui.theme.LocalHisabExtraColors
 import com.example.ui.theme.LocalReducedMotion
 
+/**
+ * Single-page, one-click Hisab AI workspace combining:
+ * - Instant Text Chat composer
+ * - 1-Click Voice Chat (push-to-talk STT + TTS reply)
+ * - 1-Click Real-Time Live Call (inline animated orb + Mute + End Call + live captions)
+ * - Inline tool badges with 1-tap Undo, approval cards, encrypted key vault & audit log sheets
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AiAgentScreen(
@@ -147,14 +152,17 @@ fun AiAgentScreen(
 
     val strings = remember(language) { aiAgentStringsFor(language) }
     val extra = LocalHisabExtraColors.current
-    val reduced = LocalReducedMotion.current
     val context = LocalContext.current
+    val listState = rememberLazyListState()
 
     var showVaultSheet by remember { mutableStateOf(false) }
     var showAuditSheet by remember { mutableStateOf(false) }
     var showThreadsSheet by remember { mutableStateOf(false) }
     var draftText by remember { mutableStateOf("") }
     var pendingMicAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val isLiveCallActive = aiState.realtimeStatus != RealtimeCallStatus.IDLE &&
+        aiState.realtimeStatus != RealtimeCallStatus.ERROR
 
     var hasMicPermission by remember {
         mutableStateOf(
@@ -183,6 +191,51 @@ fun AiAgentScreen(
         }
     }
 
+    fun triggerVoiceChat() {
+        onSetMode(AiChatMode.VOICE)
+        requireMicAndRun(onToggleVoiceChat)
+    }
+
+    fun triggerLiveCallToggle() {
+        if (isLiveCallActive) {
+            onStopRealtimeCall()
+            onSetMode(AiChatMode.TEXT)
+        } else {
+            if (!aiState.isActiveProviderReady) {
+                showVaultSheet = true
+                return
+            }
+            onSetMode(AiChatMode.REALTIME)
+            requireMicAndRun(onStartRealtimeCall)
+        }
+    }
+
+    fun submitComposer() {
+        val text = draftText.trim()
+        if (text.isEmpty()) return
+        if (isLiveCallActive) {
+            onSendRealtimeText(text)
+        } else {
+            onSetMode(AiChatMode.TEXT)
+            onSendMessage(text)
+        }
+        draftText = ""
+    }
+
+    LaunchedEffect(
+        aiState.messages.size,
+        aiState.streamingText.length,
+        aiState.isGenerating,
+        aiState.realtimeCaptions.size,
+    ) {
+        val total = aiState.messages.size +
+            (if (aiState.isGenerating) 1 else 0) +
+            aiState.realtimeCaptions.size
+        if (total > 0) {
+            runCatching { listState.animateScrollToItem(total - 1) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -190,7 +243,7 @@ fun AiAgentScreen(
             .imePadding()
             .testTag("ai_agent_screen"),
     ) {
-        // 1. Top App Bar + Active Provider Pill
+        // 1. Compact Top Bar: Back | Title + Provider Pill | Threads | Audit | Vault
         Surface(
             color = extra.glassSurface,
             tonalElevation = 0.dp,
@@ -209,7 +262,7 @@ fun AiAgentScreen(
                             icon = Icons.AutoMirrored.Outlined.ArrowBack,
                             contentDescription = "Back",
                             onClick = {
-                                if (aiState.realtimeStatus != RealtimeCallStatus.IDLE) onStopRealtimeCall()
+                                if (isLiveCallActive) onStopRealtimeCall()
                                 onBack()
                             },
                             modifier = Modifier.testTag("ai_agent_back_button"),
@@ -273,59 +326,25 @@ fun AiAgentScreen(
                         )
                     }
                 }
-
-                // 2. 3-Mode Selector: Text | Voice | Live Call
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HisabSpacing.screenHorizontal)
-                        .padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(
-                        Triple(AiChatMode.TEXT, strings.modeText, Icons.Outlined.ChatBubbleOutline),
-                        Triple(AiChatMode.VOICE, strings.modeVoice, Icons.Outlined.Mic),
-                        Triple(AiChatMode.REALTIME, strings.modeRealtime, Icons.Outlined.GraphicEq),
-                    ).forEach { (mode, label, icon) ->
-                        val selected = aiState.mode == mode
-                        Surface(
-                            onClick = { onSetMode(mode) },
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (selected) extra.primary else extra.surface,
-                            border = BorderStroke(1.dp, if (selected) extra.primary else extra.border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 44.dp)
-                                .testTag("ai_mode_${mode.key.lowercase()}"),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (selected) MaterialTheme.colorScheme.onPrimary else extra.textSecondary,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                HisabText(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else extra.textPrimary,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                    }
-                }
                 HorizontalDivider(color = extra.glassBorder, thickness = 1.dp)
             }
         }
 
-        // Error Banner
+        // 2. Inline Real-Time Live Call Panel (expands smoothly on the SAME page when live)
+        AnimatedVisibility(
+            visible = isLiveCallActive,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            InlineLiveCallBanner(
+                aiState = aiState,
+                strings = strings,
+                onToggleMute = onToggleRealtimeMute,
+                onEndCall = { triggerLiveCallToggle() },
+            )
+        }
+
+        // 3. Error Banner
         AnimatedVisibility(visible = !aiState.errorMessage.isNullOrBlank()) {
             Surface(
                 color = extra.expenseSoft,
@@ -352,7 +371,7 @@ fun AiAgentScreen(
             }
         }
 
-        // Security Approval Card (shared across Text, Voice, and Real-Time Call!)
+        // 4. Inline Tool Security Approval Card (Approve / Deny)
         aiState.pendingApproval?.let { pending ->
             ToolApprovalCard(
                 pending = pending,
@@ -363,46 +382,373 @@ fun AiAgentScreen(
             )
         }
 
-        // Main Workspace
-        AnimatedContent(
-            targetState = aiState.mode == AiChatMode.REALTIME,
-            transitionSpec = { HisabMotion.tabCrossfade(reduced) },
-            modifier = Modifier.weight(1f),
-            label = "ai_mode_workspace",
-        ) { isRealtimeMode ->
-            if (isRealtimeMode) {
-                AiRealtimeCallWorkspace(
-                    aiState = aiState,
+        // 5. Unified Conversation Feed (Text + Voice Notes + Live Call Captions + Hero Quick Actions)
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("ai_chat_message_list"),
+            contentPadding = PaddingValues(
+                horizontal = HisabSpacing.screenHorizontal,
+                vertical = 14.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!aiState.isActiveProviderReady) {
+                item(key = "vault_setup_banner") {
+                    HisabHeroGlassCard(contentPadding = 18.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(Icons.Outlined.Key, null, tint = extra.primary, modifier = Modifier.size(22.dp))
+                            HisabText(strings.providerNotConfiguredTitle, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        HisabText(strings.providerNotConfiguredBody, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
+                        Spacer(Modifier.height(14.dp))
+                        HisabPrimaryButton(
+                            text = strings.configureProviderCta,
+                            icon = Icons.Outlined.Key,
+                            onClick = { showVaultSheet = true },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("ai_configure_key_cta"),
+                        )
+                    }
+                }
+            }
+
+            if (aiState.messages.isEmpty() && !aiState.isGenerating && aiState.realtimeCaptions.isEmpty()) {
+                item(key = "empty_one_click_hero") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(58.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(extra.primary.copy(alpha = 0.28f), extra.secondary.copy(alpha = 0.28f))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.AutoAwesome, null, tint = extra.primary, modifier = Modifier.size(28.dp))
+                        }
+                        HisabText(
+                            text = strings.emptyHeroTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = extra.textPrimary,
+                            textAlign = TextAlign.Center,
+                        )
+                        HisabText(
+                            text = strings.emptyHeroSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = extra.textSecondary,
+                            textAlign = TextAlign.Center,
+                        )
+
+                        // One-click action chips directly inside the page
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OneClickActionPill(
+                                label = strings.modeVoice,
+                                icon = Icons.Outlined.Mic,
+                                accent = extra.primary,
+                                onClick = { triggerVoiceChat() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("ai_quick_action_voice"),
+                            )
+                            OneClickActionPill(
+                                label = strings.modeRealtime,
+                                icon = Icons.Outlined.GraphicEq,
+                                accent = extra.income,
+                                onClick = { triggerLiveCallToggle() },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("ai_quick_action_live"),
+                            )
+                            OneClickActionPill(
+                                label = strings.threadsTitle.substringBefore(" "),
+                                icon = Icons.Outlined.Key,
+                                accent = extra.warning,
+                                onClick = { showVaultSheet = true },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("ai_quick_action_keys"),
+                            )
+                        }
+
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                strings.quickPrompt1,
+                                strings.quickPrompt2,
+                                strings.quickPrompt3,
+                                strings.quickPrompt4,
+                            ).forEach { prompt ->
+                                Surface(
+                                    onClick = {
+                                        onSetMode(AiChatMode.TEXT)
+                                        onSendMessage(prompt)
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = extra.surface,
+                                    border = BorderStroke(1.dp, extra.border),
+                                ) {
+                                    HisabText(
+                                        text = prompt,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = extra.textPrimary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            items(aiState.messages, key = { it.id }) { msg ->
+                ChatMessageBubble(
+                    message = msg,
                     strings = strings,
-                    hasMicPermission = hasMicPermission,
-                    onConfigureVault = { showVaultSheet = true },
-                    onStartCall = { requireMicAndRun(onStartRealtimeCall) },
-                    onEndCall = onStopRealtimeCall,
-                    onToggleMute = onToggleRealtimeMute,
-                    onSendMidCallText = onSendRealtimeText,
                     onUndoTool = onUndoTool,
                 )
-            } else {
-                AiChatAndVoiceWorkspace(
-                    aiState = aiState,
-                    strings = strings,
-                    draftText = draftText,
-                    onDraftChange = { draftText = it },
-                    onConfigureVault = { showVaultSheet = true },
-                    onSend = { msg ->
-                        onSendMessage(msg)
-                        draftText = ""
-                    },
-                    onStopGeneration = onStopGeneration,
-                    onToggleVoice = { requireMicAndRun(onToggleVoiceChat) },
-                    onStopSpeaking = onStopSpeaking,
-                    onSetAutoSpeak = onSetAutoSpeak,
-                    onSwitchToLive = {
-                        onSetMode(AiChatMode.REALTIME)
-                        if (aiState.isActiveProviderReady) requireMicAndRun(onStartRealtimeCall)
-                    },
-                    onUndoTool = onUndoTool,
-                )
+            }
+
+            if (isLiveCallActive && aiState.realtimeCaptions.isNotEmpty()) {
+                items(aiState.realtimeCaptions, key = { it.id }) { cap ->
+                    if (cap.toolBadge != null) {
+                        ToolCallBadgePill(badge = cap.toolBadge, strings = strings, onUndo = onUndoTool)
+                    } else {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (cap.isUser) extra.primarySoft else extra.surface,
+                            border = BorderStroke(1.dp, extra.border),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            HisabText(
+                                text = (if (cap.isUser) "You: " else "Hisab AI: ") + cap.text,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = extra.textPrimary,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (aiState.isGenerating) {
+                item(key = "streaming_bubble") {
+                    HisabCard(glass = true, contentPadding = 14.dp) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                                color = extra.primary,
+                            )
+                            val statusLabel = aiState.activeToolStatus?.let { "${strings.runningToolPrefix} $it" }
+                                ?: strings.thinkingStatus
+                            HisabText(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extra.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        if (aiState.streamingText.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            HisabText(
+                                text = aiState.streamingText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = extra.textPrimary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Unified One-Click Bottom Composer Dock
+        //    [ Mic (Voice Chat) ] [ Input field ] [ Send / Stop ] [ Live Call ]
+        Surface(
+            color = extra.glassSurface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            Column {
+                HorizontalDivider(color = extra.glassBorder, thickness = 1.dp)
+
+                // Slim contextual strip when listening or speaking aloud
+                AnimatedVisibility(visible = aiState.voiceChatListening || aiState.voiceChatSpeaking) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (aiState.voiceChatListening) extra.expenseSoft else extra.primarySoft)
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                imageVector = if (aiState.voiceChatListening) Icons.Outlined.Mic else Icons.Outlined.VolumeUp,
+                                contentDescription = null,
+                                tint = if (aiState.voiceChatListening) extra.expense else extra.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            HisabText(
+                                text = when {
+                                    aiState.voiceChatListening -> aiState.voiceChatPartialTranscript.ifBlank { strings.listeningNow }
+                                    else -> strings.liveStatusSpeaking
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = extra.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (aiState.voiceChatSpeaking) {
+                            TextButton(onClick = onStopSpeaking) {
+                                HisabText(strings.stopSpeaking, color = extra.expense, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Slim 1-click Auto-Speak toggle row right under/inside composer only when desired? Keep dock tight:
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    // 1-Click Voice Chat (Push-to-talk)
+                    IconButton(
+                        onClick = { triggerVoiceChat() },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(if (aiState.voiceChatListening) extra.expense else extra.primarySoft)
+                            .testTag("ai_voice_ptt_btn"),
+                    ) {
+                        Icon(
+                            imageVector = if (aiState.voiceChatListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                            contentDescription = strings.tapToSpeak,
+                            tint = if (aiState.voiceChatListening) Color.White else extra.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+
+                    // Text Chat / Mid-Call Text Input
+                    OutlinedTextField(
+                        value = draftText,
+                        onValueChange = { draftText = it },
+                        placeholder = {
+                            HisabText(
+                                text = when {
+                                    isLiveCallActive -> strings.liveTextFallbackHint
+                                    aiState.voiceChatListening -> strings.listeningNow
+                                    else -> strings.inputPlaceholder
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_chat_input"),
+                    )
+
+                    // 1-Click Send or Stop Generation
+                    if (aiState.isGenerating && !isLiveCallActive) {
+                        IconButton(
+                            onClick = onStopGeneration,
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(extra.expense)
+                                .testTag("ai_stop_btn"),
+                        ) {
+                            Icon(Icons.Outlined.Stop, strings.stopAction, tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+                    } else if (draftText.isNotBlank()) {
+                        IconButton(
+                            onClick = { submitComposer() },
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .background(extra.primary)
+                                .testTag("ai_chat_send_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Send,
+                                contentDescription = strings.sendAction,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    // 1-Click Real-Time Live Call Toggle (always accessible on this page!)
+                    IconButton(
+                        onClick = { triggerLiveCallToggle() },
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(if (isLiveCallActive) extra.expense else extra.incomeSoft)
+                            .testTag("ai_realtime_call_btn"),
+                    ) {
+                        Icon(
+                            imageVector = if (isLiveCallActive) Icons.Outlined.CallEnd else Icons.Outlined.GraphicEq,
+                            contentDescription = if (isLiveCallActive) strings.endLiveCall else strings.startLiveCall,
+                            tint = if (isLiveCallActive) Color.White else extra.income,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+
+                    // 1-Click Auto-Speak Toggle (compact icon when input is empty)
+                    if (draftText.isBlank() && !isLiveCallActive) {
+                        IconButton(
+                            onClick = { onSetAutoSpeak(!aiState.voiceChatAutoSpeak) },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(if (aiState.voiceChatAutoSpeak) extra.surface else Color.Transparent)
+                                .testTag("ai_auto_speak_toggle"),
+                        ) {
+                            Icon(
+                                imageVector = if (aiState.voiceChatAutoSpeak) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
+                                contentDescription = strings.autoSpeakLabel,
+                                tint = if (aiState.voiceChatAutoSpeak) extra.primary else extra.textSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -446,382 +792,48 @@ fun AiAgentScreen(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AiChatAndVoiceWorkspace(
-    aiState: AiAgentUiState,
-    strings: AiAgentStrings,
-    draftText: String,
-    onDraftChange: (String) -> Unit,
-    onConfigureVault: () -> Unit,
-    onSend: (String) -> Unit,
-    onStopGeneration: () -> Unit,
-    onToggleVoice: () -> Unit,
-    onStopSpeaking: () -> Unit,
-    onSetAutoSpeak: (Boolean) -> Unit,
-    onSwitchToLive: () -> Unit,
-    onUndoTool: (String) -> Unit,
+private fun OneClickActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val extra = LocalHisabExtraColors.current
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(aiState.messages.size, aiState.streamingText.length, aiState.isGenerating) {
-        val total = aiState.messages.size + if (aiState.isGenerating) 1 else 0
-        if (total > 0) {
-            runCatching { listState.animateScrollToItem(total - 1) }
-        }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .testTag("ai_chat_message_list"),
-            contentPadding = PaddingValues(
-                horizontal = HisabSpacing.screenHorizontal,
-                vertical = 14.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!aiState.isActiveProviderReady) {
-                item {
-                    HisabHeroGlassCard(contentPadding = 18.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.Key, null, tint = extra.primary, modifier = Modifier.size(22.dp))
-                            HisabText(strings.providerNotConfiguredTitle, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        HisabText(strings.providerNotConfiguredBody, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                        Spacer(Modifier.height(14.dp))
-                        HisabPrimaryButton(
-                            text = strings.configureProviderCta,
-                            icon = Icons.Outlined.Key,
-                            onClick = onConfigureVault,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("ai_configure_key_cta"),
-                        )
-                    }
-                }
-            }
-
-            if (aiState.messages.isEmpty() && !aiState.isGenerating) {
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(extra.primary.copy(alpha = 0.25f), extra.secondary.copy(alpha = 0.25f))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, tint = extra.primary, modifier = Modifier.size(28.dp))
-                        }
-                        HisabText(
-                            text = strings.emptyHeroTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = extra.textPrimary,
-                            textAlign = TextAlign.Center,
-                        )
-                        HisabText(
-                            text = strings.emptyHeroSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.textSecondary,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                strings.quickPrompt1,
-                                strings.quickPrompt2,
-                                strings.quickPrompt3,
-                                strings.quickPrompt4,
-                            ).forEach { prompt ->
-                                Surface(
-                                    onClick = { onSend(prompt) },
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = extra.surface,
-                                    border = BorderStroke(1.dp, extra.border),
-                                ) {
-                                    HisabText(
-                                        text = prompt,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = extra.textPrimary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            items(aiState.messages, key = { it.id }) { msg ->
-                ChatMessageBubble(
-                    message = msg,
-                    strings = strings,
-                    onUndoTool = onUndoTool,
-                )
-            }
-
-            if (aiState.isGenerating) {
-                item(key = "streaming_bubble") {
-                    HisabCard(glass = true, contentPadding = 14.dp) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = extra.primary,
-                            )
-                            val statusLabel = aiState.activeToolStatus?.let { "${strings.runningToolPrefix} $it" }
-                                ?: strings.thinkingStatus
-                            HisabText(
-                                text = statusLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = extra.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        if (aiState.streamingText.isNotBlank()) {
-                            Spacer(Modifier.height(8.dp))
-                            HisabText(
-                                text = aiState.streamingText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = extra.textPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom Composer (Text Mode vs Voice Chat Mode)
-        Surface(
-            color = extra.glassSurface,
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding(),
-        ) {
-            Column {
-                HorizontalDivider(color = extra.glassBorder, thickness = 1.dp)
-                if (aiState.mode == AiChatMode.VOICE) {
-                    VoiceChatDock(
-                        aiState = aiState,
-                        strings = strings,
-                        onToggleListen = onToggleVoice,
-                        onStopSpeaking = onStopSpeaking,
-                        onSetAutoSpeak = onSetAutoSpeak,
-                        onSwitchToLive = onSwitchToLive,
-                    )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        IconButton(
-                            onClick = onToggleVoice,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(if (aiState.voiceChatListening) extra.expenseSoft else extra.primarySoft),
-                        ) {
-                            Icon(
-                                imageVector = if (aiState.voiceChatListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                                contentDescription = strings.tapToSpeak,
-                                tint = if (aiState.voiceChatListening) extra.expense else extra.primary,
-                            )
-                        }
-
-                        OutlinedTextField(
-                            value = draftText,
-                            onValueChange = onDraftChange,
-                            placeholder = {
-                                HisabText(
-                                    text = if (aiState.voiceChatListening) {
-                                        aiState.voiceChatPartialTranscript.ifBlank { strings.listeningNow }
-                                    } else strings.inputPlaceholder,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            maxLines = 4,
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ai_chat_input"),
-                        )
-
-                        if (aiState.isGenerating) {
-                            IconButton(
-                                onClick = onStopGeneration,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(extra.expense),
-                            ) {
-                                Icon(Icons.Outlined.Stop, strings.stopAction, tint = Color.White)
-                            }
-                        } else {
-                            IconButton(
-                                onClick = { if (draftText.isNotBlank()) onSend(draftText) },
-                                enabled = draftText.isNotBlank(),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .background(if (draftText.isNotBlank()) extra.primary else extra.surface)
-                                    .testTag("ai_chat_send_btn"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.Send,
-                                    contentDescription = strings.sendAction,
-                                    tint = if (draftText.isNotBlank()) MaterialTheme.colorScheme.onPrimary else extra.textSecondary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun VoiceChatDock(
-    aiState: AiAgentUiState,
-    strings: AiAgentStrings,
-    onToggleListen: () -> Unit,
-    onStopSpeaking: () -> Unit,
-    onSetAutoSpeak: (Boolean) -> Unit,
-    onSwitchToLive: () -> Unit,
-) {
-    val extra = LocalHisabExtraColors.current
-    val pulseScale by animateFloatAsState(
-        targetValue = if (aiState.voiceChatListening) 1.06f + aiState.voiceAmplitude * 0.2f else 1f,
-        label = "voice_ptt_scale",
-    )
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = HisabSpacing.screenHorizontal, vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = accent.copy(alpha = 0.13f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
+        modifier = modifier.defaultMinSize(minHeight = 52.dp),
     ) {
-        if (aiState.voiceChatPartialTranscript.isNotBlank()) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = extra.primarySoft,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                HisabText(
-                    text = aiState.voiceChatPartialTranscript,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = extra.textPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(
-                    imageVector = if (aiState.voiceChatAutoSpeak) Icons.Outlined.VolumeUp else Icons.Outlined.VolumeOff,
-                    contentDescription = null,
-                    tint = extra.textSecondary,
-                    modifier = Modifier.size(18.dp),
-                )
-                HisabText(strings.autoSpeakLabel, style = MaterialTheme.typography.labelMedium, color = extra.textSecondary)
-                Switch(checked = aiState.voiceChatAutoSpeak, onCheckedChange = onSetAutoSpeak)
-            }
-            if (aiState.voiceChatSpeaking) {
-                TextButton(onClick = onStopSpeaking) {
-                    HisabText(strings.stopSpeaking, color = extra.expense, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                TextButton(onClick = onSwitchToLive) {
-                    Icon(Icons.Outlined.GraphicEq, null, tint = extra.primary, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    HisabText(strings.modeRealtime, color = extra.primary, fontWeight = FontWeight.SemiBold)
-                }
-            }
+            Icon(icon, contentDescription = label, tint = accent, modifier = Modifier.size(20.dp))
+            HisabText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = accent,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
-
-        Box(contentAlignment = Alignment.Center) {
-            Surface(
-                onClick = onToggleListen,
-                shape = CircleShape,
-                color = if (aiState.voiceChatListening) extra.expense else extra.primary,
-                shadowElevation = 8.dp,
-                modifier = Modifier
-                    .size((72 * pulseScale).dp)
-                    .testTag("ai_voice_ptt_btn"),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (aiState.voiceChatListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                        contentDescription = strings.tapToSpeak,
-                        tint = Color.White,
-                        modifier = Modifier.size(30.dp),
-                    )
-                }
-            }
-        }
-        HisabText(
-            text = if (aiState.voiceChatListening) strings.listeningNow else strings.tapToSpeak,
-            style = MaterialTheme.typography.labelMedium,
-            color = extra.textSecondary,
-        )
     }
 }
 
 @Composable
-private fun AiRealtimeCallWorkspace(
+private fun InlineLiveCallBanner(
     aiState: AiAgentUiState,
     strings: AiAgentStrings,
-    hasMicPermission: Boolean,
-    onConfigureVault: () -> Unit,
-    onStartCall: () -> Unit,
-    onEndCall: () -> Unit,
     onToggleMute: () -> Unit,
-    onSendMidCallText: (String) -> Unit,
-    onUndoTool: (String) -> Unit,
+    onEndCall: () -> Unit,
 ) {
     val extra = LocalHisabExtraColors.current
     val reduced = LocalReducedMotion.current
-    val isLive = aiState.realtimeStatus != RealtimeCallStatus.IDLE && aiState.realtimeStatus != RealtimeCallStatus.ERROR
-    var midCallText by remember { mutableStateOf("") }
-    val captionListState = rememberLazyListState()
-
-    LaunchedEffect(aiState.realtimeCaptions.size) {
-        if (aiState.realtimeCaptions.isNotEmpty()) {
-            runCatching { captionListState.animateScrollToItem(aiState.realtimeCaptions.lastIndex) }
-        }
-    }
 
     val statusText = when (aiState.realtimeStatus) {
         RealtimeCallStatus.CONNECTING -> strings.liveStatusConnecting
@@ -844,217 +856,117 @@ private fun AiRealtimeCallWorkspace(
     val breathe = if (reduced) {
         0.5f
     } else {
-        val inf = rememberInfiniteTransition(label = "live_orb")
+        val inf = rememberInfiniteTransition(label = "inline_live_orb")
         val p by inf.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse,
             ),
-            label = "orb_breathe",
+            label = "inline_orb_breathe",
         )
         p
     }
-    val smoothAmp by animateFloatAsState(targetValue = aiState.voiceAmplitude, label = "orb_amp")
+    val smoothAmp by animateFloatAsState(targetValue = aiState.voiceAmplitude, label = "inline_orb_amp")
 
-    Column(
+    Surface(
+        color = orbColor.copy(alpha = 0.12f),
+        border = BorderStroke(1.dp, orbColor.copy(alpha = 0.35f)),
+        shape = RoundedCornerShape(16.dp),
         modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding()
-            .padding(horizontal = HisabSpacing.screenHorizontal, vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .fillMaxWidth()
+            .padding(horizontal = HisabSpacing.screenHorizontal, vertical = 8.dp)
+            .testTag("ai_inline_live_banner"),
     ) {
-        // Transport mode badge
-        Surface(
-            shape = RoundedCornerShape(99.dp),
-            color = extra.primarySoft,
-            border = BorderStroke(1.dp, extra.primary.copy(alpha = 0.25f)),
-        ) {
-            HisabText(
-                text = aiState.realtimeTransportLabel.ifBlank {
-                    if (aiState.activeProvider.supportsNativeRealtimeAudio) strings.liveNativeBadge else strings.liveLoopBadge
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = extra.primary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            )
-        }
-
-        if (!aiState.isActiveProviderReady) {
-            HisabCard(elevated = true, contentPadding = 16.dp) {
-                HisabText(strings.providerNotConfiguredTitle, style = MaterialTheme.typography.titleMedium, color = extra.textPrimary)
-                Spacer(Modifier.height(6.dp))
-                HisabText(strings.providerNotConfiguredBody, style = MaterialTheme.typography.bodySmall, color = extra.textSecondary)
-                Spacer(Modifier.height(12.dp))
-                HisabPrimaryButton(text = strings.configureProviderCta, onClick = onConfigureVault, modifier = Modifier.fillMaxWidth())
-            }
-        }
-
-        // Animated Audio-Reactive Orb
-        Box(
-            modifier = Modifier
-                .size(184.dp)
-                .testTag("ai_realtime_orb"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val center = Offset(size.width / 2f, size.height / 2f)
-                val baseR = size.minDimension * 0.30f
-                val outerScale = if (isLive) 1.0f + 0.14f * breathe + 0.36f * smoothAmp else 0.95f + 0.05f * breathe
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(orbColor.copy(alpha = 0.34f), Color.Transparent),
-                        center = center,
-                        radius = baseR * 1.95f * outerScale,
-                    ),
-                    radius = baseR * 1.95f * outerScale,
-                    center = center,
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(orbColor.copy(alpha = 0.55f), orbColor.copy(alpha = 0.12f)),
-                        center = center,
-                        radius = baseR * 1.32f * outerScale,
-                    ),
-                    radius = baseR * 1.32f * outerScale,
-                    center = center,
-                )
-                drawCircle(
-                    color = orbColor,
-                    radius = baseR * (0.85f + 0.12f * smoothAmp),
-                    center = center,
-                )
-            }
-            Icon(
-                imageVector = if (aiState.realtimeMuted) Icons.Outlined.MicOff else Icons.Outlined.GraphicEq,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(34.dp),
-            )
-        }
-
-        HisabText(
-            text = statusText,
-            style = MaterialTheme.typography.titleMedium,
-            color = extra.textPrimary,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-        )
-        HisabText(
-            text = if (aiState.activeProvider.supportsNativeRealtimeAudio) strings.liveSubtitleNative else strings.liveSubtitleOpenRouter,
-            style = MaterialTheme.typography.bodySmall,
-            color = extra.textSecondary,
-            textAlign = TextAlign.Center,
-        )
-
-        // Live rolling captions + tool cards
-        LazyColumn(
-            state = captionListState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(aiState.realtimeCaptions, key = { it.id }) { cap ->
-                if (cap.toolBadge != null) {
-                    ToolCallBadgePill(badge = cap.toolBadge, strings = strings, onUndo = onUndoTool)
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (cap.isUser) extra.primarySoft else extra.surface,
-                        border = BorderStroke(1.dp, extra.border),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        HisabText(
-                            text = (if (cap.isUser) "You: " else "Hisab AI: ") + cap.text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = extra.textPrimary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        // Mid-call text injection bar (when live)
-        if (isLive) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = midCallText,
-                    onValueChange = { midCallText = it },
-                    placeholder = { HisabText(strings.liveTextFallbackHint, style = MaterialTheme.typography.bodySmall) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = {
-                        if (midCallText.isNotBlank()) {
-                            onSendMidCallText(midCallText)
-                            midCallText = ""
-                        }
-                    },
-                    enabled = midCallText.isNotBlank(),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(extra.primarySoft),
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, strings.sendAction, tint = extra.primary)
-                }
-            }
-        }
-
-        // Call Control Dock
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (isLive) {
-                HisabSecondaryButton(
-                    text = if (aiState.realtimeMuted) strings.unmuteMic else strings.muteMic,
-                    icon = if (aiState.realtimeMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
-                    onClick = onToggleMute,
-                    modifier = Modifier.weight(1f),
-                )
-                Surface(
-                    onClick = onEndCall,
-                    shape = RoundedCornerShape(14.dp),
-                    color = extra.expense,
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .defaultMinSize(minHeight = 52.dp)
-                        .testTag("ai_realtime_call_btn"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.CallEnd, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        HisabText(strings.endLiveCall, style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
-                    }
+            // Compact animated audio-reactive orb
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("ai_realtime_orb"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val baseR = size.minDimension * 0.34f
+                    val outerScale = 1.0f + 0.12f * breathe + 0.30f * smoothAmp
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(orbColor.copy(alpha = 0.38f), Color.Transparent),
+                            center = center,
+                            radius = baseR * 1.45f * outerScale,
+                        ),
+                        radius = baseR * 1.45f * outerScale,
+                        center = center,
+                    )
+                    drawCircle(
+                        color = orbColor,
+                        radius = baseR * (0.85f + 0.10f * smoothAmp),
+                        center = center,
+                    )
                 }
-            } else {
-                HisabPrimaryButton(
-                    text = if (!hasMicPermission) strings.grantMicAction else strings.startLiveCall,
-                    icon = Icons.Outlined.Call,
-                    enabled = aiState.isActiveProviderReady,
-                    onClick = onStartCall,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("ai_realtime_call_btn"),
+                Icon(
+                    imageVector = if (aiState.realtimeMuted) Icons.Outlined.MicOff else Icons.Outlined.GraphicEq,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                HisabText(
+                    text = statusText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = extra.textPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HisabText(
+                    text = aiState.realtimeTransportLabel.ifBlank {
+                        if (aiState.activeProvider.supportsNativeRealtimeAudio) strings.liveNativeBadge else strings.liveLoopBadge
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = extra.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            IconButton(
+                onClick = onToggleMute,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (aiState.realtimeMuted) extra.warningSoft else extra.surface)
+                    .testTag("ai_realtime_mute_btn"),
+            ) {
+                Icon(
+                    imageVector = if (aiState.realtimeMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                    contentDescription = if (aiState.realtimeMuted) strings.unmuteMic else strings.muteMic,
+                    tint = if (aiState.realtimeMuted) extra.warning else extra.textPrimary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = onEndCall,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(extra.expense),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CallEnd,
+                    contentDescription = strings.endLiveCall,
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
